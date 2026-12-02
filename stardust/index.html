@@ -69,7 +69,14 @@ details ul{margin:0;padding-left:18px;font-size:13px;color:var(--dim)}
       <li>Turn your left palm to your face for the menu and poke it with your right index finger.</li>
     </ul>
     <h3>Controllers</h3>
-    <ul><li>Trigger grabs, grip pulls, both grips held together make a black hole. X/A changes colour, Y/B changes feel.</li></ul>
+    <ul>
+      <li>Trigger grabs and throws, grip pulls dust in.</li>
+      <li>Trigger and grip together on one controller make a black hole at its tip. Both grips held close together make one between them.</li>
+      <li>Left stick: push up to blow dust where you point, pull down to vacuum it, push sideways for a twister.</li>
+      <li>Right stick: sideways spins the whole cloud, up and down make it expand or shrink.</li>
+      <li>A changes colour, B changes feel, X changes shape, Y opens the menu (poke it with the right controller).</li>
+      <li>Click the left stick to recenter, the right stick to clear black holes.</li>
+    </ul>
     <h3>Desktop</h3>
     <ul><li>Drag to brush, Shift-drag to pull, Ctrl-drag to grab. Hold B for a black hole at the cursor. Right-drag orbits, wheel zooms. Keys 1–6 colours, C feel, S shape, H hides this.</li></ul>
     <p class="note">There are a few secrets in here.</p>
@@ -298,10 +305,12 @@ let menuShow=0, pokeLatch=false;
 
 /* ---------- inputs ---------- */
 function mkInput(){
-  const o={ok:false,src:null,isHand:false,handed:'',palm:new V3(),prevPalm:new V3(),vel:new V3(),normal:new V3(0,1,0),pinch:false,pinchPt:new V3(),fist:false,squeeze:false,curl:.1,poke:new V3(),cols:[],grab:null,wasPinch:false,menuBlock:false,btnPrev:[],fresh:true,dots:[]};
+  const o={ok:false,src:null,isHand:false,handed:'',palm:new V3(),prevPalm:new V3(),vel:new V3(),normal:new V3(0,1,0),pinch:false,pinchPt:new V3(),fist:false,squeeze:false,curl:.1,poke:new V3(),dir:new V3(0,0,-1),stick:new THREE.Vector2(),holeMode:false,cols:[],grab:null,wasPinch:false,menuBlock:false,btnPrev:[],fresh:true,dots:[]};
   for(let k=0;k<6;k++) o.cols.push({p:new V3(),prev:new V3(),v:new V3(),r:k===0?.045:.022,on:false});
   return o;
 }
+let menuOpen=false;
+function buzz(o,i,ms){try{const h=o.src&&o.src.gamepad&&o.src.gamepad.hapticActuators;if(h&&h[0]&&h[0].pulse)h[0].pulse(Math.min(1,i),ms);}catch(e){}}
 const dotMat=new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false});
 const inputs=[0,1].map(i=>{
   const o=mkInput(); o.ctrl=renderer.xr.getController(i); o.hand=renderer.xr.getHand(i);
@@ -348,14 +357,24 @@ function updInput(o,dt){
   } else if(o.src){
     o.ok=true; const fresh=!was||o.fresh; o.fresh=false;
     o.palm.copy(o.ctrl.position); o.normal.set(0,1,0);
-    const gp=o.src.gamepad, b=gp?gp.buttons:[];
+    o.dir.set(0,0,-1).applyQuaternion(o.ctrl.quaternion);
+    const gp=o.src.gamepad, b=gp?gp.buttons:[], ax=gp?gp.axes:[];
     const trig=!!(b[0]&&b[0].pressed), sq=!!(b[1]&&b[1].pressed);
-    o.pinch=trig; o.squeeze=sq; o.fist=sq&&!trig; o.pinchPt.copy(o.palm); o.poke.copy(o.palm);
-    setCol(o.cols[0],o.palm,dt,fresh); o.cols[0].r=.05;
+    o.holeMode=trig&&sq; o.pinch=trig&&!sq; o.squeeze=sq; o.fist=sq&&!trig;
+    o.pinchPt.copy(o.palm).addScaledVector(o.dir,.04); o.poke.copy(o.palm).addScaledVector(o.dir,.06);
+    o.stick.set(ax[2]||0,ax[3]||0); if(o.stick.lengthSq()<.04) o.stick.set(0,0);
+    setCol(o.cols[0],o.pinchPt,dt,fresh); o.cols[0].r=.05;
     for(let k=1;k<6;k++) o.cols[k].on=false;
     const pr=k=>!!(b[k]&&b[k].pressed)&&!o.btnPrev[k];
-    if(pr(4)) setMode((S.mode+1)%6);
-    if(pr(5)) toggleFeel();
+    if(o.handed==='left'){
+      if(pr(4)) cycleShape();
+      if(pr(5)){ menuOpen=!menuOpen; buzz(o,.3,30); }
+      if(pr(3)){ recenterFromHead(); buzz(o,.4,40); toast('Recentered'); }
+    } else {
+      if(pr(4)){ setMode(S.mode===6?2:(S.mode+1)%6); buzz(o,.25,25); toast(MODES[S.mode]); }
+      if(pr(5)){ toggleFeel(); buzz(o,.25,25); toast('Feel: '+(S.clay?'Clay':'Floaty')); }
+      if(pr(3)){ clearHoles(); buzz(o,.5,60); }
+    }
     for(let k=0;k<b.length;k++) o.btnPrev[k]=!!(b[k]&&b[k].pressed);
     if(fresh) o.prevPalm.copy(o.palm);
   }
@@ -368,13 +387,13 @@ function updInput(o,dt){
 function startGrab(o){
   let best=null, bd=1e9;
   for(const h of holes){ const d=h.pos.distanceTo(o.pinchPt)-h.r; if(d<.06&&d<bd&&!h.cup){bd=d;best=h;} }
-  if(best){ o.grab={h:best,off:best.pos.clone().sub(o.pinchPt)}; best.grab=o; return; }
+  if(best){ o.grab={h:best,off:best.pos.clone().sub(o.pinchPt)}; best.grab=o; buzz(o,.5,50); return; }
   const R=o===mouseIn?.09:.065, R2=R*R, idx=[], off=[];
   for(let i=0,i3=0;i<N&&idx.length<3000;i++,i3+=3){
     const dx=pos[i3]-o.pinchPt.x,dy=pos[i3+1]-o.pinchPt.y,dz=pos[i3+2]-o.pinchPt.z;
     if(dx*dx+dy*dy+dz*dz<R2){idx.push(i);off.push(dx*.8,dy*.8,dz*.8);}
   }
-  if(idx.length) o.grab={idx:Int32Array.from(idx),off:Float32Array.from(off)};
+  if(idx.length){ o.grab={idx:Int32Array.from(idx),off:Float32Array.from(off)}; buzz(o,.15+Math.min(.5,idx.length/3000),40); }
 }
 function endGrab(o){
   if(o.grab&&o.grab.h){ o.grab.h.vel.copy(o.vel).clampLength(0,3); o.grab.h.grab=null; }
@@ -418,11 +437,12 @@ function updCup(dt,xr){
         clapPrev=d;
       }
     }
+    if(!c){ const hc=inputs.find(o=>o.ok&&!o.isHand&&o.holeMode); if(hc){ c=true; _m.copy(hc.palm).addScaledVector(hc.dir,.12); if(cup.hole) buzz(hc,.08+cup.hole.mass*.12,30); } }
   } else if(keyB&&mouseIn.ok){ c=true; _m.copy(mouseIn.palm); }
 
   if(c){
     cup.lost=0; cup.t+=dt;
-    if(!cup.hole&&cup.t>.35&&holes.length<4){ cup.hole=makeHole(_m); cup.hole.cup=true; toast('A black hole! Hold to grow it, open to let go.','hole'); noise(.5,120,.4); }
+    if(!cup.hole&&cup.t>.35&&holes.length<4){ cup.hole=makeHole(_m); cup.hole.cup=true; toast('A black hole! Hold to grow it, open to let go.','hole'); noise(.5,120,.4); for(const o of inputs) if(o.ok) buzz(o,.7,90); }
     if(cup.hole){ cup.hole.pos.lerp(_m,Math.min(1,dt*12)); cup.hole.vel.set(0,0,0); if(cup.hole.mass<1.6) cup.hole.mass=Math.min(1.6,cup.hole.mass+dt*.25); }
   } else {
     cup.t=0;
@@ -643,16 +663,19 @@ function updMouse(dt,xr){
 
 /* ---------- XR menu + toast placement ---------- */
 function updMenu(dt){
-  const L=inputs.find(o=>o.ok&&o.isHand&&o.handed==='left'), R=inputs.find(o=>o.ok&&o.isHand&&o.handed==='right');
+  const L=inputs.find(o=>o.ok&&o.handed==='left'), R=inputs.find(o=>o.ok&&o.handed==='right');
   for(const o of inputs) o.menuBlock=false;
   let facing=false;
-  if(L){ _a.subVectors(head,L.palm).normalize(); facing=L.normal.dot(_a)>.55&&!L.fist&&!L.pinch; }
+  if(L&&L.isHand){ _a.subVectors(head,L.palm).normalize(); facing=L.normal.dot(_a)>.55&&!L.fist&&!L.pinch; }
+  else if(L) facing=menuOpen;
   menuShow=Math.max(0,Math.min(.6,menuShow+(facing?dt:-dt*2)));
+  if(L&&!L.isHand) menuShow=menuOpen?.6:0;
   const vis=menuShow>.2&&L;
-  if(vis&&!panel.visible){ panel.position.copy(L.palm).add(_v.set(0,.17,0)); drawMenu(-1); }
+  const up=L&&L.isHand?.17:.16;
+  if(vis&&!panel.visible){ panel.position.copy(L.palm).add(_v.set(0,up,0)); drawMenu(-1); }
   panel.visible=!!vis;
   if(!vis) return;
-  _v.copy(L.palm).add(_b.set(0,.17,0));
+  _v.copy(L.palm).add(_b.set(0,up,0));
   panel.position.lerp(_v,Math.min(1,dt*10)); panel.lookAt(head); panel.updateMatrixWorld();
   if(!R) return;
   const lp=panel.worldToLocal(_h.copy(R.poke));
@@ -660,8 +683,38 @@ function updMenu(dt){
   if(inside&&lp.z<.1) R.menuBlock=true;
   const cx=(lp.x/PW+.5)*360, cy=(.5-lp.y/PH)*520;
   const hit=MB.findIndex(b=>cx>=b.x&&cx<=b.x+b.w&&cy>=b.y&&cy<=b.y+b.h);
-  if(inside&&lp.z<.008&&lp.z>-.05&&!pokeLatch&&hit>=0){ pokeLatch=true; MB[hit].act(); drawMenu(hit); noise(.05,2500,.15); }
+  if(inside&&lp.z<.008&&lp.z>-.05&&!pokeLatch&&hit>=0){ pokeLatch=true; MB[hit].act(); drawMenu(hit); noise(.05,2500,.15); buzz(R,.4,25); }
   if(!inside||lp.z>.02) pokeLatch=false;
+}
+
+/* ---------- controller sticks ---------- */
+function updSticks(dt){
+  for(const o of inputs){
+    if(!o.ok||o.isHand) continue;
+    const sx=o.stick.x, sy=o.stick.y; if(!sx&&!sy) continue;
+    if(o.handed==='left'){
+      // aim: up blows, down vacuums, sideways makes a twister
+      const blow=-sy*4.5*dt, twist=sx*5*dt, ox=o.palm.x,oy=o.palm.y,oz=o.palm.z, ux=o.dir.x,uy=o.dir.y,uz=o.dir.z;
+      for(let i=0,i3=0;i<N;i++,i3+=3){
+        const rx=pos[i3]-ox,ry=pos[i3+1]-oy,rz=pos[i3+2]-oz, al=rx*ux+ry*uy+rz*uz;
+        if(al<.02||al>1.3) continue;
+        const qx=rx-ux*al,qy=ry-uy*al,qz=rz-uz*al, q2=qx*qx+qy*qy+qz*qz, cone=.08+al*.35;
+        if(q2>cone*cone) continue;
+        const f=1-al/1.3;
+        if(blow>0){ vel[i3]+=ux*blow*f; vel[i3+1]+=uy*blow*f; vel[i3+2]+=uz*blow*f; }
+        else if(blow<0){ const r=Math.sqrt(rx*rx+ry*ry+rz*rz)+1e-6, k=blow*f/r; vel[i3]+=rx*k; vel[i3+1]+=ry*k; vel[i3+2]+=rz*k; }
+        if(twist){ const q=Math.sqrt(q2)+1e-6, k=twist*f/q; vel[i3]+=(uy*qz-uz*qy)*k; vel[i3+1]+=(uz*qx-ux*qz)*k; vel[i3+2]+=(ux*qy-uy*qx)*k; }
+      }
+      if(Math.random()<.15) buzz(o,Math.hypot(sx,sy)*.18,25);
+    } else {
+      // whole cloud: sideways spins it, up/down expands or squeezes it
+      const spin=sx*1.4*dt, grow=-sy*.9*dt, cx=center.x,cy=center.y,cz=center.z;
+      for(let i=0,i3=0;i<N;i++,i3+=3){
+        const rx=pos[i3]-cx,ry=pos[i3+1]-cy,rz=pos[i3+2]-cz;
+        vel[i3]+=-rz*spin+rx*grow; vel[i3+1]+=ry*grow; vel[i3+2]+=rx*spin+rz*grow;
+      }
+    }
+  }
 }
 
 /* ---------- main loop ---------- */
@@ -688,6 +741,7 @@ renderer.setAnimationLoop(()=>{
   if(xr) updMenu(dt); else panel.visible=false;
   for(const o of allInputs) updGrab(o,dt);
   updCup(dt,xr);
+  if(xr) updSticks(dt);
   updHoles(dt);
   updParticles(dt,allInputs.filter(o=>o.ok));
   updFx(dt);
