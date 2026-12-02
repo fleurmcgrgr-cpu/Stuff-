@@ -99,6 +99,8 @@
       <button data-q="Everything You Know Is Wrong">Everything You Know Is Wrong</button>
       <button data-q="Hardware Store Weird Al">Hardware Store</button>
       <button data-q="Project Hail Mary">Project Hail Mary</button>
+      <button data-q="Blame Canada">Blame Canada</button>
+      <button data-q="South Park">South Park</button>
       <button data-q="" data-sort="Rating">Top rated</button>
       <button data-q="" data-sort="Curated">Curated</button>
     </div>
@@ -309,13 +311,15 @@ async function bsById(id){ const r=await fetch(`${BS_API}/maps/id/${encodeURICom
 const stdDiffs=doc=>(doc.versions?.[0]?.diffs||[]).filter(d=>d.characteristic==='Standard').map(d=>d.difficulty);
 const diffLabel=d=>d==='ExpertPlus'?'Expert+':d;
 function pickStage(doc){
-  if(BSV.stage!=='auto') return THEMES.find(T=>T.id===BSV.stage)||THEMES[4];
+  const byId=id=>THEMES.find(T=>T.id===id);
+  if(BSV.stage!=='auto') return byId(BSV.stage)||byId('free');
   const m=doc.metadata||{}, txt=[doc.name,m.songName,m.songSubName,m.songAuthorName].join(' ').toLowerCase();
-  if(txt.includes('everything you know is wrong')) return THEMES[1];
-  if(txt.includes('hardware store')) return THEMES[2];
-  if(txt.includes('hail mary')) return THEMES[3];
-  if(txt.includes('tally hall')||(m.songName||'').trim()==='&') return THEMES[0];
-  return THEMES[4];
+  if(txt.includes('everything you know is wrong')) return byId('wrong');
+  if(txt.includes('hardware store')) return byId('hardware');
+  if(txt.includes('hail mary')) return byId('hail');
+  if(/blame canada|south park|trey parker|uncle fuck|kyle'?s mom|mountain town|chef aid|scuzzlebutt/.test(txt)) return byId('canada');
+  if(txt.includes('tally hall')||(m.songName||'').trim()==='&') return byId('amp');
+  return byId('free');
 }
 function zipFile(files,name){ if(!name) return null; if(files[name]) return files[name]; const k=Object.keys(files).find(f=>f.toLowerCase()===name.toLowerCase()||f.toLowerCase().endsWith('/'+name.toLowerCase())); return k?files[k]:null; }
 function parseInfo(info){
@@ -601,55 +605,327 @@ function starField(count=2000,r=180,size=2){
   return new THREE.Points(geo,new THREE.PointsMaterial({color:0xffffff,size,sizeAttenuation:false,fog:false}));
 }
 
+/* procedural planet textures */
+function makeNoise3(seed){
+  const r=mulberry(seed), perm=[...Array(256).keys()];
+  for(let i=255;i>0;i--){ const j=Math.floor(r()*(i+1)); [perm[i],perm[j]]=[perm[j],perm[i]]; }
+  const p=new Uint8Array(512); for(let i=0;i<512;i++) p[i]=perm[i&255];
+  const g=new Float32Array(256); for(let i=0;i<256;i++) g[i]=r();
+  const h=(x,y,z)=>g[p[p[p[x&255]+(y&255)]+(z&255)]], f=t=>t*t*(3-2*t), L=(a,b,t)=>a+(b-a)*t;
+  return (x,y,z)=>{ const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z), u=f(x-X),v=f(y-Y),w=f(z-Z);
+    return L(L(L(h(X,Y,Z),h(X+1,Y,Z),u),L(h(X,Y+1,Z),h(X+1,Y+1,Z),u),v),L(L(h(X,Y,Z+1),h(X+1,Y,Z+1),u),L(h(X,Y+1,Z+1),h(X+1,Y+1,Z+1),u),v),w); };
+}
+function fbm(n,x,y,z,o=5){ let a=0.5,f=1,s=0,t=0; for(let i=0;i<o;i++){ s+=a*n(x*f+i*7.1,y*f,z*f); t+=a; a*=0.5; f*=2.03; } return s/t; }
+function sphereTexture(key,w,h,fn){
+  if(texCache.has(key)) return texCache.get(key);
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'), img=x.createImageData(w,h);
+  for(let j=0;j<h;j++){ const lat=(0.5-(j+0.5)/h)*Math.PI, cl=Math.cos(lat), sl=Math.sin(lat);
+    for(let i=0;i<w;i++){ const lon=i/w*Math.PI*2, col=fn(cl*Math.cos(lon),sl,cl*Math.sin(lon),lat); img.data.set(col,(j*w+i)*4); } }
+  x.putImageData(img,0,0);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=4; texCache.set(key,t); return t;
+}
+const mixc=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k,255];
+const VS_RIM=`varying vec3 vN; varying vec3 vV; varying vec3 vP;
+void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); vP=position; gl_Position=projectionMatrix*mv; }`;
+function atmoMat(color,power=2.6,intensity=1.3){
+  return new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color(color)},pw:{value:power},it:{value:intensity}},vertexShader:VS_RIM,
+    fragmentShader:`uniform vec3 c; uniform float pw; uniform float it; varying vec3 vN; varying vec3 vV;
+void main(){ float f=pow(1.0-max(dot(vN,vV),0.0),pw)*it; gl_FragColor=vec4(c*f,f); }`,
+    transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+}
+function raysTexture(){
+  const key='rays'; if(texCache.has(key)) return texCache.get(key);
+  const c=document.createElement('canvas'); c.width=c.height=512; const x=c.getContext('2d'); x.translate(256,256);
+  for(let i=0;i<36;i++){ const a=i/36*Math.PI*2+Math.random()*0.1, len=150+Math.random()*100, wd=0.012+Math.random()*0.02;
+    const g=x.createLinearGradient(0,0,Math.cos(a)*len,Math.sin(a)*len); g.addColorStop(0,'#ffffffaa'); g.addColorStop(1,'#ffffff00');
+    x.fillStyle=g; x.beginPath(); x.moveTo(0,0); x.lineTo(Math.cos(a-wd)*len,Math.sin(a-wd)*len); x.lineTo(Math.cos(a+wd)*len,Math.sin(a+wd)*len); x.fill(); }
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; texCache.set(key,t); return t;
+}
+function makeStar(radius,hot,cool,glow){
+  const g=new THREE.Group();
+  const mat=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uHot:{value:new THREE.Color(hot)},uCool:{value:new THREE.Color(cool)},uDim:{value:1}},vertexShader:VS_RIM,
+    fragmentShader:`uniform float uTime; uniform vec3 uHot; uniform vec3 uCool; uniform float uDim; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+float hs(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float nz(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
+ return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z); }
+void main(){ vec3 p=normalize(vP)*5.0;
+ float n=nz(p+uTime*0.12)*0.45+nz(p*2.7-uTime*0.08)*0.35+nz(p*9.0+uTime*0.25)*0.2;
+ float limb=pow(max(dot(vN,vV),0.0),0.5);
+ vec3 col=mix(uCool,uHot,smoothstep(0.25,0.8,n))*(0.45+0.75*limb)*uDim;
+ gl_FragColor=vec4(col,1.0); }`});
+  const sphere=new THREE.Mesh(new THREE.SphereGeometry(radius,48,24),mat); g.add(sphere);
+  const corona=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture(glow),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false}));
+  corona.scale.setScalar(radius*7); g.add(corona);
+  const rays=new THREE.Sprite(new THREE.SpriteMaterial({map:raysTexture(),color:new THREE.Color(glow),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false,opacity:0.5}));
+  rays.scale.setScalar(radius*11); g.add(rays);
+  return {group:g,mat,corona,rays,radius,
+    update(t,p,dim){ mat.uniforms.uTime.value=t; mat.uniforms.uDim.value=dim;
+      corona.scale.setScalar(radius*7*(1+0.12*p)*(0.6+0.4*dim)); corona.material.opacity=0.35+0.65*dim;
+      rays.material.rotation=t*0.02; rays.material.opacity=0.5*dim*(0.8+0.4*p); }};
+}
+function makePlanet(radius,tex,atmo,opts={}){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.SphereGeometry(radius,64,32),new THREE.MeshStandardMaterial({map:tex,roughness:opts.rough??0.85,metalness:0,fog:false}));
+  g.add(body); g.userData.body=body;
+  if(opts.clouds){ const cl=new THREE.Mesh(new THREE.SphereGeometry(radius*1.015,64,32),new THREE.MeshStandardMaterial({map:opts.clouds,transparent:true,depthWrite:false,roughness:1,fog:false}));
+    g.add(cl); g.userData.clouds=cl; }
+  if(atmo){ const a=new THREE.Mesh(new THREE.SphereGeometry(radius*(opts.atmoScale||1.06),48,24),atmoMat(atmo,opts.pw,opts.it)); g.add(a); }
+  return g;
+}
+// The Petrova line: Astrophage streaming from a star toward the planet it breeds on.
+// (In the book it's only visible in infrared; drawn here as a faint red haze.)
+function makePetrova(from,to,count=650){
+  const ctrl=from.clone().lerp(to,0.5).add(new THREE.Vector3(0,14,-8));
+  const pos=new Float32Array(count*3), us=new Float32Array(count), off=new Float32Array(count*3);
+  for(let i=0;i<count;i++){ us[i]=Math.random(); off[i*3]=rand(-1,1); off[i*3+1]=rand(-1,1); off[i*3+2]=rand(-1,1); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xff2a4a,size:0.55,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.7,fog:false}));
+  pts.frustumCulled=false;
+  return {points:pts,update(dt,p){ for(let i=0;i<count;i++){ us[i]+=dt*0.03*(1+0.6*p); if(us[i]>1) us[i]-=1; const u=us[i],iu=1-u,w=Math.sin(u*Math.PI)*2.2;
+      pos[i*3]=iu*iu*from.x+2*iu*u*ctrl.x+u*u*to.x+off[i*3]*w; pos[i*3+1]=iu*iu*from.y+2*iu*u*ctrl.y+u*u*to.y+off[i*3+1]*w; pos[i*3+2]=iu*iu*from.z+2*iu*u*ctrl.z+u*u*to.z+off[i*3+2]*w; }
+    geo.attributes.position.needsUpdate=true; }};
+}
+// The Hail Mary in centrifuge mode: crew compartment and main hull tethered by cables, spinning for gravity.
+function makeHailMaryShip(){
+  const ship=new THREE.Group(), spin=new THREE.Group(); ship.add(spin);
+  const hull=new THREE.MeshStandardMaterial({color:0xd9dde3,metalness:0.6,roughness:0.35});
+  const dark=new THREE.MeshStandardMaterial({color:0x3a3f47,metalness:0.7,roughness:0.4});
+  const win=new THREE.MeshBasicMaterial({color:0xbfe6ff});
+  // crew compartment: control room, lab and dormitory stacked
+  const crew=new THREE.Group();
+  const cyl=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,3.6,24),hull); cyl.rotation.z=Math.PI/2; crew.add(cyl);
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(1.3,24,12,0,Math.PI*2,0,Math.PI/2),hull); nose.rotation.z=-Math.PI/2; nose.position.x=1.8; crew.add(nose);
+  for(let i=0;i<3;i++){ const band=new THREE.Mesh(new THREE.CylinderGeometry(1.33,1.33,0.12,24),dark); band.rotation.z=Math.PI/2; band.position.x=-1.2+i*1.2; crew.add(band); }
+  for(let i=0;i<6;i++){ const w=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.18,0.05),win); const a=i/6*Math.PI*2; w.position.set(1.2,Math.sin(a)*1.31,Math.cos(a)*1.31); w.lookAt(1.2,Math.sin(a)*3,Math.cos(a)*3); crew.add(w); }
+  crew.position.x=10; spin.add(crew);
+  // main hull: fuel bays packed with Astrophage + spin drives at the stern
+  const main=new THREE.Group();
+  const spine=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,9,12),dark); spine.rotation.z=Math.PI/2; main.add(spine);
+  for(let i=0;i<3;i++){ const a=i/3*Math.PI*2; const tank=new THREE.Mesh(new THREE.CylinderGeometry(0.95,0.95,7,20),hull); tank.rotation.z=Math.PI/2; tank.position.set(-0.3,Math.sin(a)*1.25,Math.cos(a)*1.25); main.add(tank);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.95,16,8),hull); cap.position.set(3.2,Math.sin(a)*1.25,Math.cos(a)*1.25); main.add(cap); }
+  const aft=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.4,0.4,24),dark); aft.rotation.z=Math.PI/2; aft.position.x=-4.1; main.add(aft);
+  const drives=[];
+  for(let i=0;i<3;i++){ const a=i/3*Math.PI*2+Math.PI/3; const d=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.6,0.9,16),dark); d.rotation.z=Math.PI/2; d.position.set(-4.7,Math.sin(a)*1.3,Math.cos(a)*1.3); main.add(d);
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('#ff3b2a'),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.35}));
+    glow.position.set(-5.4,Math.sin(a)*1.3,Math.cos(a)*1.3); glow.scale.setScalar(1.6); main.add(glow); drives.push(glow); }
+  main.position.x=-7; spin.add(main);
+  // tether cables
+  const cableMat=new THREE.MeshBasicMaterial({color:0x9aa3ad});
+  for(const [y,z] of [[0.8,0.8],[-0.8,0.8],[0.8,-0.8],[-0.8,-0.8]]){ const c=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,8.6,4),cableMat); c.rotation.z=Math.PI/2; c.position.set(3.95,y,z); spin.add(c); }
+  ship.userData={spin,drives}; return ship;
+}
 function buildHail(T){
   const g=new THREE.Group();
-  g.add(starField(2200,190,2));
-  const sunPos=new THREE.Vector3(0,18,-160);
-  const sunMat=new THREE.MeshBasicMaterial({color:0xfff2c0,fog:false});
-  const sun=new THREE.Mesh(new THREE.SphereGeometry(10,32,16),sunMat); sun.position.copy(sunPos); g.add(sun);
-  const corona=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('#ffe9a8'),blending:THREE.AdditiveBlending,depthWrite:false,fog:false,transparent:true}));
-  corona.position.copy(sunPos); corona.scale.setScalar(90); g.add(corona);
-  const planetPos=new THREE.Vector3(-48,-4,-115);
-  const planet=new THREE.Mesh(new THREE.SphereGeometry(7,40,20),new THREE.MeshStandardMaterial({color:0x4a7fc0,roughness:0.9,fog:false}));
-  planet.position.copy(planetPos); g.add(planet);
-  const pl=new THREE.DirectionalLight(0xfff0d0,1.4); pl.position.copy(sunPos); pl.target=planet; g.add(pl,pl.target);
-  // a stream of glowing star-eating dots flowing from the star toward the planet
-  const N=700, ctrl=new THREE.Vector3(-30,30,-150), pos=new Float32Array(N*3), us=new Float32Array(N), off=new Float32Array(N*3);
-  for(let i=0;i<N;i++){ us[i]=Math.random(); off[i*3]=rand(-1.5,1.5); off[i*3+1]=rand(-1.5,1.5); off[i*3+2]=rand(-1.5,1.5); }
-  const sgeo=new THREE.BufferGeometry(); sgeo.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  const stream=new THREE.Points(sgeo,new THREE.PointsMaterial({color:0xff4a2a,size:0.7,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false}));
-  stream.frustumCulled=false; g.add(stream);
-  // a lonely ship with a spinning ring
-  const ship=new THREE.Group();
-  const hullMat=new THREE.MeshStandardMaterial({color:0xcfd3da,metalness:0.7,roughness:0.35});
-  const hull=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.8,8,18),hullMat); hull.rotation.z=Math.PI/2; ship.add(hull);
-  const nose=new THREE.Mesh(new THREE.ConeGeometry(0.8,1.8,18),hullMat); nose.rotation.z=-Math.PI/2; nose.position.x=4.9; ship.add(nose);
-  const ring=new THREE.Group(); ring.add(new THREE.Mesh(new THREE.TorusGeometry(3.2,0.35,10,40),hullMat));
-  for(let i=0;i<3;i++){ const sp=new THREE.Mesh(new THREE.BoxGeometry(0.15,3.2,0.15),hullMat); sp.rotation.x=i*Math.PI/3; ring.add(sp); }
-  ring.rotation.y=Math.PI/2; ring.position.x=-1; ship.add(ring);
-  const engine=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('#7fd8ff'),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
-  engine.position.x=-4.6; engine.scale.setScalar(3); ship.add(engine);
-  ship.position.set(14,5,-34); ship.rotation.y=0.5; g.add(ship);
-  const bright=new THREE.Color(1,0.96,0.8), dim=new THREE.Color(0.85,0.3,0.12), tmp=new THREE.Vector3();
-  let boost=0;
-  return {group:g, fog:null,
+  g.add(starField(2600,195,2));
+  const acts=[0,1,2].map(()=>{ const a=new THREE.Group(); a.visible=false; g.add(a); return a; });
+  const W=320, H=160;
+  // ── Act 1: Sol. Astrophage is breeding at Venus and dimming the Sun.
+  const nE=makeNoise3(11), nE2=makeNoise3(12), nC=makeNoise3(13), nV=makeNoise3(14), nM=makeNoise3(15);
+  const earthTex=sphereTexture('earth',512,256,(x,y,z,lat)=>{ const n=fbm(nE,x*1.7+3,y*1.7,z*1.7), al=Math.abs(lat);
+    if(al>1.22-0.25*n) return [236,242,248,255];
+    if(n>0.52){ const d=fbm(nE2,x*5,y*5,z*5), dry=clamp(1-Math.abs(al-0.42)*4,0,1)*0.85;
+      return mixc(mixc([52,98,44],[96,124,64],d),[196,170,118],clamp(dry*(0.6+d),0,1)); }
+    const k=clamp((0.52-n)*5,0,1); return mixc([46,110,168],[14,44,104],k); });
+  const cloudTex=sphereTexture('earthClouds',512,256,(x,y,z)=>{ const n=fbm(nC,x*2.4,y*3.2,z*2.4,6); return [255,255,255,clamp((n-0.5)*5,0,1)*235]; });
+  const venusTex=sphereTexture('venus',W,H,(x,y,z)=>{ const n=fbm(nV,x*1.4+fbm(nV,x*3,y*3,z*3)*0.8,y*6,z*1.4); return mixc([232,212,160],[196,160,104],n); });
+  const moonTex=sphereTexture('moon',W,H,(x,y,z)=>{ const n=fbm(nM,x*3,y*3,z*3,6); const c=90+n*120; return [c,c,c*0.97,255]; });
+  const sun=makeStar(12,0xfff4d6,0xffa940,'#ffe2a0'); sun.group.position.set(10,22,-175); acts[0].add(sun.group);
+  const earth=makePlanet(8,earthTex,0x5aa8ff,{clouds:cloudTex,rough:0.7}); earth.position.set(-30,-2,-88); earth.rotation.z=0.41; acts[0].add(earth);
+  const moon=makePlanet(2.1,moonTex,null); moon.position.set(-12,5,-96); acts[0].add(moon);
+  const venus=makePlanet(3.4,venusTex,0xffe2a8,{pw:2,it:1}); venus.position.set(42,10,-140); acts[0].add(venus);
+  const solLight=new THREE.DirectionalLight(0xfff1dc,1.6); solLight.position.copy(sun.group.position); solLight.target=earth; acts[0].add(solLight);
+  const petSol=makePetrova(sun.group.position.clone(),venus.position.clone()); acts[0].add(petSol.points);
+  // ── Act 2: Tau Ceti and Adrian. The one nearby star that isn't dimming.
+  const nA=makeNoise3(21), nA2=makeNoise3(22);
+  const adrianTex=sphereTexture('adrian',512,256,(x,y,z)=>{ const sw=fbm(nA2,x*2.5,y*2.5,z*2.5); const n=fbm(nA,x*1.5+sw*1.4,y*5+sw,z*1.5);
+    return mixc(mixc([86,112,118],[150,168,150],n),[196,204,186],clamp((n-0.62)*4,0,1)); });
+  const tau=makeStar(10,0xfff0c8,0xff9a3a,'#ffd9a0'); tau.group.position.set(-14,20,-175); acts[1].add(tau.group);
+  const adrian=makePlanet(9,adrianTex,0x9fe6c8,{pw:2.2,it:1.5}); adrian.position.set(34,-3,-95); adrian.rotation.z=-0.2; acts[1].add(adrian);
+  const tauLight=new THREE.DirectionalLight(0xfff0d8,1.5); tauLight.position.copy(tau.group.position); tauLight.target=adrian; acts[1].add(tauLight);
+  const petTau=makePetrova(tau.group.position.clone(),adrian.position.clone()); acts[1].add(petTau.points);
+  // ── Act 3: 40 Eridani (a triple star) and Erid, a heavy world under a thick, hot atmosphere.
+  const nR=makeNoise3(31), nR2=makeNoise3(32);
+  const eridTex=sphereTexture('erid',512,256,(x,y,z)=>{ const sw=fbm(nR2,x*2,y*2,z*2); const n=fbm(nR,x*1.1+sw,y*8+sw*2.5,z*1.1);
+    return mixc(mixc([156,92,46],[214,150,84],n),[238,200,140],clamp((n-0.66)*5,0,1)); });
+  const eriA=makeStar(9,0xffe0b0,0xff7a28,'#ffc890'); eriA.group.position.set(16,24,-178); acts[2].add(eriA.group);
+  const eriB=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('#e8f0ff'),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false}));
+  eriB.position.set(-70,42,-185); eriB.scale.setScalar(8); acts[2].add(eriB);
+  const eriC=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('#ff5a3a'),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false}));
+  eriC.position.set(-82,34,-188); eriC.scale.setScalar(6); acts[2].add(eriC);
+  const erid=makePlanet(13,eridTex,0xffa060,{pw:1.8,it:1.8,atmoScale:1.09,rough:1}); erid.position.set(-30,-8,-100); acts[2].add(erid);
+  const eriLight=new THREE.DirectionalLight(0xffd9b0,1.5); eriLight.position.copy(eriA.group.position); eriLight.target=erid; acts[2].add(eriLight);
+  // ── the Hail Mary herself
+  const ship=makeHailMaryShip(); ship.position.set(16,7,-40); ship.rotation.y=-0.35; g.add(ship);
+  // ── warp streaks between acts
+  const SN=260, sPos=new Float32Array(SN*6);
+  for(let i=0;i<SN;i++){ const a=rand(0,Math.PI*2), r=rand(3,30), x=Math.cos(a)*r, y=Math.sin(a)*r+2, z=rand(-120,0);
+    sPos.set([x,y,z,x,y,z-rand(6,14)],i*6); }
+  const sGeo=new THREE.BufferGeometry(); sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));
+  const streaks=new THREE.LineSegments(sGeo,new THREE.LineBasicMaterial({color:0xcfe4ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+  streaks.frustumCulled=false; streaks.visible=false; g.add(streaks);
+  const LABELS=['SOL · the Sun is dimming','TAU CETI & ADRIAN','40 ERIDANI & ERID'];
+  let act=-1, warp=0, pending=null, boost=0;
+  const setAct=i=>{ act=i; acts.forEach((a,k)=>a.visible=k===i); };
+  return {group:g,
     update(dt,t,p,prog){
       boost=Math.max(0,boost-dt/4);
-      const d=clamp(prog*1.1-boost,0,1);
-      sunMat.color.copy(bright).lerp(dim,d);
-      corona.material.color.copy(sunMat.color); corona.material.opacity=1-0.6*d+0.3*boost;
-      corona.scale.setScalar(90*(1+0.14*p)*(1+0.5*boost));
-      ring.rotation.x+=dt*(G.comfort?0.3:0.8);
-      ship.position.x=14+Math.sin(t*0.05)*2; ship.position.y=5+Math.sin(t*0.13)*0.5;
-      engine.scale.setScalar(3*(1+0.4*p));
-      planet.rotation.y+=dt*0.03;
-      for(let i=0;i<N;i++){ us[i]+=dt*0.035*(1+0.6*p); if(us[i]>1) us[i]-=1; const u=us[i], iu=1-u;
-        tmp.set(iu*iu*sunPos.x+2*iu*u*ctrl.x+u*u*planetPos.x, iu*iu*sunPos.y+2*iu*u*ctrl.y+u*u*planetPos.y, iu*iu*sunPos.z+2*iu*u*ctrl.z+u*u*planetPos.z);
-        const w=Math.sin(u*Math.PI)*2.5;
-        pos[i*3]=tmp.x+off[i*3]*w; pos[i*3+1]=tmp.y+off[i*3+1]*w; pos[i*3+2]=tmp.z+off[i*3+2]*w; }
-      sgeo.attributes.position.needsUpdate=true;
+      const playing=G.state==='playing';
+      const want=playing?(prog<0.34?0:prog<0.67?1:2):Math.floor(t/10)%3;
+      if(act<0) setAct(want);
+      else if(want!==act&&warp<=0&&pending===null){
+        if(G.comfort){ setAct(want); if(playing) popup(LABELS[want],new THREE.Vector3(0,2.6,-4),'#ffffff',0.32,3); }
+        else { warp=1.8; pending=want; } }
+      if(warp>0){ warp-=dt; const k=Math.sin(clamp(1-warp/1.8,0,1)*Math.PI);
+        streaks.visible=true; streaks.material.opacity=k;
+        for(let i=0;i<SN;i++){ let z=sPos[i*6+2]+dt*140; if(z>4){ z-=124; } const d=sPos[i*6+2]-sPos[i*6+5]; sPos[i*6+2]=z; sPos[i*6+5]=z-d; }
+        sGeo.attributes.position.needsUpdate=true;
+        ship.userData.drives.forEach(d=>d.material.opacity=0.35+0.65*k);
+        if(warp<0.9&&pending!==null){ setAct(pending); if(playing) popup(LABELS[pending],new THREE.Vector3(0,2.6,-4),'#ffffff',0.32,3); pending=null; }
+        if(warp<=0) streaks.visible=false;
+      } else ship.userData.drives.forEach(d=>d.material.opacity=0.3+0.15*p);
+      // stars: the Sun dims as Astrophage eats it; Tau Ceti holds steady
+      const solProg=playing?clamp(prog/0.34,0,1):0;
+      sun.update(t,p,clamp(1-0.5*solProg+0.6*boost,0.3,1.6));
+      tau.update(t,p,clamp(1+0.5*boost,0,1.6));
+      eriA.update(t,p,clamp(0.95+0.5*boost,0,1.6));
+      earth.userData.body.rotation.y+=dt*0.02; earth.userData.clouds.rotation.y+=dt*0.028;
+      moon.rotation.y+=dt*0.01; venus.rotation.y-=dt*0.008; adrian.rotation.y+=dt*0.015; erid.rotation.y+=dt*0.01;
+      if(act===0) petSol.update(dt,p); if(act===1) petTau.update(dt,p);
+      ship.userData.spin.rotation.x+=dt*(G.comfort?0.08:0.2);
+      ship.position.y=7+Math.sin(t*0.13)*0.4;
     },
     onEgg(k){ if(k==='bump') boost=1; }
+  };
+}
+
+/* ───── South Park-style paper protest (original characters) ───── */
+function cutoutCanvas(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); x.lineJoin='round'; x.lineCap='round'; x.lineWidth=5; x.strokeStyle='#1d1d1d'; return [c,x]; }
+function canvasTex(c){ const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t; }
+const SKIN=['#f5d1b0','#e9b98f','#c98d5e','#8d5a36','#f1c7a3','#ddb08a'];
+const COATS=['#7b4a8c','#3f6e4e','#b0503a','#3e5a8a','#8a6d3b','#5b5b66','#a33f6b','#2f7f86','#9a8b3a','#6d3d2c'];
+const HAIRC=['#2a1c12','#5a3a20','#a9813f','#d9c27a','#7a7a7a','#1b1b1b','#8a2f1c'];
+function personTexture(seed,{leader=false,arms='up'}={}){
+  const r=mulberry(seed), pick=a=>a[Math.floor(r()*a.length)];
+  const [c,x]=cutoutCanvas(256,400);
+  const skin=pick(SKIN), coat=leader?'#2e5e3a':pick(COATS), hair=leader?'#9c9c9c':pick(HAIRC), style=leader?'bob':pick(['bald','short','short','beanie','bob','cap']);
+  const P=(f,cmds)=>{ x.fillStyle=f; x.beginPath(); cmds(); x.fill(); x.stroke(); };
+  // legs + shoes
+  P('#2d2d35',()=>{ x.rect(92,330,30,46); x.rect(134,330,30,46); });
+  P('#151515',()=>{ x.ellipse(104,380,22,10,0,0,Math.PI*2); }); P('#151515',()=>{ x.ellipse(152,380,22,10,0,0,Math.PI*2); });
+  // coat
+  P(coat,()=>{ x.moveTo(78,210); x.lineTo(178,210); x.lineTo(196,336); x.lineTo(60,336); x.closePath(); });
+  x.beginPath(); x.moveTo(128,214); x.lineTo(128,334); x.stroke();
+  for(let i=0;i<3;i++) P('#1d1d1d',()=>x.arc(120,240+i*30,4,0,Math.PI*2));
+  // arms
+  if(arms==='up'){ P(coat,()=>{ x.moveTo(80,220); x.lineTo(62,120); x.lineTo(84,114); x.lineTo(100,214); x.closePath(); });
+    P(coat,()=>{ x.moveTo(176,220); x.lineTo(194,120); x.lineTo(172,114); x.lineTo(156,214); x.closePath(); });
+    P(skin,()=>x.arc(72,112,13,0,Math.PI*2)); P(skin,()=>x.arc(184,112,13,0,Math.PI*2)); }
+  else if(arms==='mega'){ P(coat,()=>{ x.moveTo(176,220); x.lineTo(210,180); x.lineTo(196,166); x.lineTo(160,206); x.closePath(); });
+    P('#c9c9c9',()=>{ x.moveTo(176,150); x.lineTo(240,120); x.lineTo(240,190); x.lineTo(176,170); x.closePath(); });
+    P(skin,()=>x.arc(200,172,12,0,Math.PI*2));
+    P(coat,()=>{ x.moveTo(80,220); x.lineTo(52,300); x.lineTo(70,306); x.lineTo(96,236); x.closePath(); }); }
+  // head
+  P(skin,()=>x.ellipse(128,128,84,78,0,0,Math.PI*2));
+  // hair / hats
+  if(style==='short') P(hair,()=>{ x.ellipse(128,82,78,38,0,Math.PI,0); x.closePath(); });
+  if(style==='bob') P(hair,()=>{ x.moveTo(46,150); x.quadraticCurveTo(40,46,128,44); x.quadraticCurveTo(216,46,210,150); x.lineTo(190,150); x.quadraticCurveTo(196,82,128,80); x.quadraticCurveTo(60,82,66,150); x.closePath(); });
+  if(style==='beanie'){ const bc=pick(['#5a7d2a','#7a2a5a','#2a5a7a','#8a5a2a']); P(bc,()=>{ x.ellipse(128,86,80,44,0,Math.PI,0); x.closePath(); }); P(shade(bc),()=>x.rect(48,80,160,18)); }
+  if(style==='cap'){ const cc=pick(['#444','#6a3a2a','#2a4a6a']); P(cc,()=>{ x.ellipse(128,84,78,40,0,Math.PI,0); x.closePath(); }); P(cc,()=>x.ellipse(176,86,44,10,0,0,Math.PI*2)); }
+  // eyes + mouth
+  for(const ex of [106,150]){ P('#ffffff',()=>x.ellipse(ex,118,22,25,0,0,Math.PI*2)); P('#111',()=>x.arc(ex+(ex<128?6:-6),120,4.5,0,Math.PI*2)); }
+  if(leader){ x.lineWidth=4; x.beginPath(); x.arc(106,118,27,0,Math.PI*2); x.moveTo(177,118); x.arc(150,118,27,0,Math.PI*2); x.moveTo(133,118); x.lineTo(123,118); x.stroke(); x.lineWidth=5; }
+  x.beginPath(); if(leader){ P('#5a1a1a',()=>x.ellipse(128,168,16,12,0,0,Math.PI*2)); } else { x.moveTo(114,170); x.quadraticCurveTo(128,162+r()*16,142,170); x.stroke(); }
+  // angry brows
+  x.beginPath(); x.moveTo(86,90); x.lineTo(118,100); x.moveTo(170,90); x.lineTo(138,100); x.stroke();
+  return canvasTex(c);
+}
+function shade(hexc){ const c=new THREE.Color(hexc); c.multiplyScalar(0.7); return '#'+c.getHexString(); }
+const SIGN_TEXTS=['BLAME CANADA','BLAME CANADA','BLAME CANADA!','BLAME CANADA','IT’S ALL THEIR FAULT','TOO POLITE TO TRUST','MOOSE = SUSPICIOUS','THE SYRUP IS A COVER-UP','CANADA AGAIN?!','WE WANT ANSWERS, EH?','SORRY ISN’T ENOUGH','BLAME CANADA'];
+function signTexture(text,ink='#c62828'){
+  const key='sign|'+text+ink; if(texCache.has(key)) return texCache.get(key);
+  const [c,x]=cutoutCanvas(512,256);
+  x.fillStyle='#fbf6ea'; x.fillRect(10,10,492,236); x.strokeRect(10,10,492,236);
+  x.fillStyle=ink; x.font='900 64px "Comic Sans MS","Chalkboard SE","Marker Felt",cursive'; x.textAlign='center'; x.textBaseline='middle';
+  const words=text.split(' '), lines=[]; let line='';
+  for(const w of words){ const t=line?line+' '+w:w; if(x.measureText(t).width>440&&line){ lines.push(line); line=w; } else line=t; } lines.push(line);
+  lines.forEach((l,i)=>{ const sc=Math.min(1,450/x.measureText(l).width); x.save(); x.translate(256,128+(i-(lines.length-1)/2)*70); x.rotate((Math.random()-0.5)*0.06); x.scale(sc,1); x.fillText(l,0,0); x.restore(); });
+  const t=canvasTex(c); texCache.set(key,t); return t;
+}
+function buildCanada(T){
+  const g=new THREE.Group();
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(160,160),new THREE.MeshLambertMaterial({color:0xf3f6fa})); ground.rotation.x=-Math.PI/2; ground.position.set(0,-0.02,-50); g.add(ground);
+  const flat=(tex,w,h)=>new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,transparent:true,alphaTest:0.4,side:THREE.DoubleSide}));
+  // paper mountains
+  const [mc,mx]=cutoutCanvas(512,256);
+  mx.fillStyle='#7d8fa8'; mx.beginPath(); mx.moveTo(4,252); mx.lineTo(256,8); mx.lineTo(508,252); mx.closePath(); mx.fill(); mx.stroke();
+  mx.fillStyle='#ffffff'; mx.beginPath(); mx.moveTo(176,86); mx.lineTo(256,8); mx.lineTo(336,86); mx.lineTo(300,72); mx.lineTo(272,96); mx.lineTo(240,70); mx.lineTo(206,94); mx.closePath(); mx.fill(); mx.stroke();
+  const mTex=canvasTex(mc);
+  for(let i=0;i<9;i++){ const m=flat(mTex,rand(40,70),rand(20,34)); m.position.set(-90+i*22+rand(-5,5),m.geometry.parameters.height/2-1,-95-rand(0,15)); g.add(m); }
+  // pines
+  const [tc,tx]=cutoutCanvas(256,384);
+  tx.fillStyle='#6b4a2a'; tx.fillRect(112,300,32,80); tx.strokeRect(112,300,32,80);
+  for(let i=0;i<3;i++){ tx.fillStyle='#2f6b3a'; tx.beginPath(); tx.moveTo(128,20+i*80); tx.lineTo(20+i*-6,170+i*65); tx.lineTo(236+i*6,170+i*65); tx.closePath(); tx.fill(); tx.stroke(); }
+  const tTex=canvasTex(tc);
+  for(let i=0;i<26;i++){ const s=rand(2.5,5); const m=flat(tTex,s*0.66,s); let xx=rand(-40,40); if(Math.abs(xx)<9) xx+=Math.sign(xx||1)*9; m.position.set(xx,s/2,rand(-20,-75)); g.add(m); }
+  // little paper houses
+  for(let i=0;i<6;i++){ const [hc,hx]=cutoutCanvas(256,256);
+    hx.fillStyle=pick6(['#d9a066','#9fc0d8','#e8d08a','#c98a8a','#a8c49a','#d0b8e0'],i); hx.fillRect(30,110,196,140); hx.strokeRect(30,110,196,140);
+    hx.fillStyle='#5a3b2a'; hx.beginPath(); hx.moveTo(14,114); hx.lineTo(128,24); hx.lineTo(242,114); hx.closePath(); hx.fill(); hx.stroke();
+    hx.fillStyle='#ffffff'; hx.beginPath(); hx.moveTo(14,114); hx.lineTo(128,24); hx.lineTo(242,114); hx.lineTo(220,106); hx.lineTo(128,38); hx.lineTo(36,106); hx.closePath(); hx.fill();
+    hx.fillStyle='#6b4a2a'; hx.fillRect(108,180,40,70); hx.strokeRect(108,180,40,70);
+    hx.fillStyle='#fff3a8'; hx.fillRect(52,140,40,34); hx.strokeRect(52,140,40,34); hx.fillRect(164,140,40,34); hx.strokeRect(164,140,40,34);
+    const m=flat(canvasTex(hc),7,7); m.position.set((i%2?1:-1)*rand(14,30),3.4,rand(-45,-70)); g.add(m); }
+  function pick6(a,i){ return a[i%a.length]; }
+  // the crowd
+  const crowd=[], signs=[];
+  const stickMat=new THREE.MeshLambertMaterial({color:0x8a6a3a}), stickGeo=new THREE.BoxGeometry(0.04,0.9,0.04);
+  const addPerson=(x,z,seed,scale=1)=>{
+    const pg=new THREE.Group(); const body=flat(personTexture(seed),0.9,1.4); body.position.y=0.7; pg.add(body);
+    const stick=new THREE.Mesh(stickGeo,stickMat); stick.position.set(0,1.75,-0.02); pg.add(stick);
+    const text=SIGN_TEXTS[seed%SIGN_TEXTS.length];
+    const sign=flat(signTexture(text,seed%3===0?'#1d3f8a':'#c62828'),1.1,0.55); sign.position.set(0,2.35,0.01); sign.userData.orig=sign.material.map; pg.add(sign); signs.push(sign);
+    pg.scale.setScalar(scale); pg.position.set(x,0,z); pg.rotation.y=clamp(-x*0.04,-0.5,0.5);
+    pg.userData={ph:rand(0,6),rate:rand(5,7),base:0}; g.add(pg); crowd.push(pg); };
+  let seed=1;
+  for(const side of [-1,1]) for(let row=0;row<3;row++) for(let k=0;k<7;k++) addPerson(side*(2.6+row*1.3+rand(-0.2,0.2)),-5-k*3.4-row*1.2+rand(-0.5,0.5),seed++,1.05);
+  for(let row=0;row<2;row++) for(let k=0;k<9;k++) addPerson(-7+k*1.75+rand(-0.3,0.3),-34-row*1.6,seed++,1.2);
+  // the leader: an original firebrand with a megaphone, on a crate
+  const lead=new THREE.Group();
+  const crate=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.9,1.2),new THREE.MeshLambertMaterial({color:0xa87a44})); crate.position.y=0.45; lead.add(crate);
+  const lb=flat(personTexture(777,{leader:true,arms:'mega'}),1.15,1.8); lb.position.y=0.9+0.9; lead.add(lb);
+  lead.scale.setScalar(1.6); lead.position.set(0,0,-30); g.add(lead);
+  // a giant banner behind the leader
+  const banner=flat(signTexture('BLAME CANADA','#c62828'),8,3.2); banner.position.set(0,6.4,-40); g.add(banner);
+  const poles=new THREE.Mesh(new THREE.BoxGeometry(0.15,8,0.15),stickMat); poles.position.set(-4.1,4,-40.05); g.add(poles);
+  const poles2=poles.clone(); poles2.position.x=4.1; g.add(poles2);
+  // falling snow
+  const SN=800, sp=new Float32Array(SN*3); for(let i=0;i<SN;i++) sp.set([rand(-30,30),rand(0,18),rand(-55,4)],i*3);
+  const sGeo=new THREE.BufferGeometry(); sGeo.setAttribute('position',new THREE.BufferAttribute(sp,3));
+  const snow=new THREE.Points(sGeo,new THREE.PointsMaterial({color:0xffffff,size:0.09})); g.add(snow);
+  // easter egg: a paper moose
+  const [oc,ox]=cutoutCanvas(512,384);
+  const OP=(f,cmd)=>{ ox.fillStyle=f; ox.beginPath(); cmd(); ox.fill(); ox.stroke(); };
+  for(const lx of [120,170,330,380]) OP('#4a2e1a',()=>ox.rect(lx,250,26,110));
+  OP('#6b4226',()=>ox.ellipse(250,220,170,80,0,0,Math.PI*2));
+  OP('#6b4226',()=>ox.ellipse(420,150,56,48,0.3,0,Math.PI*2));
+  OP('#d8c08a',()=>{ ox.moveTo(400,110); ox.lineTo(360,40); ox.lineTo(390,60); ox.lineTo(390,20); ox.lineTo(420,60); ox.lineTo(440,20); ox.lineTo(450,90); ox.closePath(); });
+  OP('#ffffff',()=>ox.ellipse(430,140,12,14,0,0,Math.PI*2)); OP('#111',()=>ox.arc(434,142,4,0,Math.PI*2));
+  const moose=flat(canvasTex(oc),5,3.75); moose.position.set(-40,1.9,-46); moose.visible=false; g.add(moose);
+  const mooseSign=signTexture('BLAME THE MOOSE','#1d3f8a');
+  let mooseT=0;
+  return {group:g,
+    update(dt,t,p){
+      for(const pg of crowd){ const u=pg.userData; pg.position.y=Math.abs(Math.sin(t*u.rate*0.5+u.ph))*0.14*(0.35+p); }
+      for(const s of signs) s.rotation.z=Math.sin(t*3+s.id)*0.08*(0.5+p);
+      lb.position.y=1.8+Math.abs(Math.sin(t*3))*0.06; lb.rotation.z=Math.sin(t*2.2)*0.05;
+      banner.scale.setScalar(1+0.04*p);
+      for(let i=0;i<SN;i++){ sp[i*3+1]-=dt*(0.8+(i%5)*0.12); sp[i*3]+=Math.sin(t+i)*dt*0.2; if(sp[i*3+1]<0) sp[i*3+1]=18; }
+      sGeo.attributes.position.needsUpdate=true;
+      if(mooseT>0){ mooseT-=dt; moose.visible=true; moose.position.x=-40+(1-mooseT/9)*80; moose.position.y=1.9+Math.abs(Math.sin(t*6))*0.15;
+        if(mooseT<=0){ moose.visible=false; signs.forEach(s=>{ s.material.map=s.userData.orig; s.material.needsUpdate=true; }); } }
+    },
+    onEgg(k){ if(k==='moose'&&mooseT<=0){ mooseT=9; signs.forEach((s,i)=>{ if(i%2===0){ s.material.map=mooseSign; s.material.needsUpdate=true; } }); } }
   };
 }
 
@@ -667,23 +943,27 @@ function buildFree(T){
 }
 
 const THEMES=[
-  {id:'amp', title:'&', artist:'Tally Hall',
+  {id:'amp', short:'&', title:'&', artist:'Tally Hall',
    blurb:'Tunnels of ampersands in five tie colours. Cut a double with both sabers to say “and”. Do it five times…',
    L:0xe23a3a, R:0x2f7fe0, bg:0x2a0f16, build:buildAmp,
    demo:{bpm:132,root:220,prog:[0,7,9,5],scale:[0,4,7,12,9,7,4,2],wave:'triangle'}},
-  {id:'wrong', title:'Everything You Know Is Wrong', artist:'“Weird Al” Yankovic',
+  {id:'wrong', short:'Wrong', title:'Everything You Know Is Wrong', artist:'“Weird Al” Yankovic',
    blurb:'Backwards clocks, a ceiling that is also a floor, question marks everywhere. Something happens at 50 combo.',
    L:0xff3fb4, R:0x7cff3f, bg:0x1b0b33, build:buildWrong,
    demo:{bpm:150,root:196,prog:[0,5,7,0],scale:[0,4,7,4,5,9,7,2],wave:'square',polka:true}},
-  {id:'hardware', title:'Hardware Store', artist:'“Weird Al” Yankovic',
+  {id:'hardware', short:'Hardware', title:'Hardware Store', artist:'“Weird Al” Yankovic',
    blurb:'Endless aisles, flickering lights and hammers in mid-air. Keep an eye out for golden clearance blocks.',
    L:0xff6a00, R:0x1f7fff, bg:0xc9d0d4, light:1.6, fogNear:14, build:buildHardware,
    demo:{bpm:124,root:174.6,prog:[0,5,7,5],scale:[0,2,4,7,9,7,4,2],wave:'sawtooth',metal:true}},
-  {id:'hail', title:'A Moment from Project Hail Mary', artist:'Project Hail Mary',
-   blurb:'A dimming star, a glowing stream feeding on it, one small ship. Bump your fists together (sabers too) when it feels right.',
+  {id:'hail', short:'Hail Mary', title:'A Moment from Project Hail Mary', artist:'Project Hail Mary',
+   blurb:'Three acts: the dimming Sun with Earth and Venus, then Tau Ceti and Adrian, then 40 Eridani and Erid, with the Hail Mary spinning on its tethers nearby. Bump fists when it feels right.',
    L:0xffb02e, R:0x34e0c8, bg:0x000006, fog:null, build:buildHail,
    demo:{bpm:100,root:146.8,prog:[0,8,3,10],scale:[0,3,7,10,12,10,7,3],wave:'sine',pad:true}},
-  {id:'free', title:'Free Play', artist:'any song you like',
+  {id:'canada', title:'Blame Canada & South Park songs', short:'Protest', artist:'South Park',
+   blurb:'A snowy paper-cutout mountain town and an angry crowd with signs, led by a firebrand on a crate. Hit 30 combo and see who they blame next.',
+   L:0xd62828, R:0x2b6cd8, bg:0x9fd0f0, light:1.5, fogNear:30, build:buildCanada,
+   demo:{bpm:116,root:233,prog:[0,5,7,0],scale:[0,4,7,12,7,4,2,0],wave:'square',polka:true}},
+  {id:'free', short:'Free', title:'Free Play', artist:'any song you like',
    blurb:'A plain neon moon stage for any track you want to load.',
    L:0xff3060, R:0x30a0ff, bg:0x05050f, build:buildFree,
    demo:{bpm:128,root:207.7,prog:[0,5,3,7],scale:[0,3,5,7,10,7,5,3],wave:'square'}},
@@ -789,8 +1069,9 @@ function spawnNote(n){
     for(const v of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){ const sp=new THREE.Mesh(spikeGeo,bombMat); sp.position.set(v[0]*0.13,v[1]*0.13,v[2]*0.13); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(...v)); g.add(sp); }
     g.position.set(COLS[n.col],ROWS[n.row],-40); g.scale.setScalar(0.01); noteGroup.add(g); G.active.push({n,obj:g,done:false}); return; }
   g.add(new THREE.Mesh(cubeGeo,n.gold?goldMat:noteMats[n.hand]));
-  const a=new THREE.Mesh(n.dir===8?dotGeo:arrowGeo,arrowMat); a.position.z=0.151; g.add(a);
-  if(n.dir!==8){ const d=DIRS[n.dir]; g.rotation.z=Math.atan2(d[1],d[0])+Math.PI/2; }
+  const dot=n.dir===8||G.anyAngle;
+  const a=new THREE.Mesh(dot?dotGeo:arrowGeo,arrowMat); a.position.z=0.151; g.add(a);
+  if(!dot){ const d=DIRS[n.dir]; g.rotation.z=Math.atan2(d[1],d[0])+Math.PI/2; }
   g.position.set(COLS[n.col],ROWS[n.row],-40); g.scale.setScalar(0.01);
   noteGroup.add(g);
   G.active.push({n,obj:g,done:false});
@@ -882,7 +1163,7 @@ function drawPanel(mode=panelMode){
     if(sub){ x.fillStyle='#b9b0c4'; x.font='24px system-ui'; x.fillText(sub,bx+34,by+bh/2+28); } };
   if(mode==='menu'){
     x.fillStyle='#b9b0c4'; x.font='26px system-ui'; x.textAlign='center'; x.fillText('Stages (demo beat, or the song you loaded on the menu)',512,120);
-    THEMES.forEach((T,i)=>btn(60,140+i*88,904,78,T.title,`${T.artist} · ${T.buffer?'your song: '+T.fileName:'demo beat'}`,()=>startSong(T),hex(T.L)));
+    THEMES.forEach((T,i)=>btn(60,138+i*80,904,70,T.title,`${T.artist} · ${T.buffer?'your song: '+T.fileName:'demo beat'}`,()=>startSong(T),hex(T.L)));
     const bw=172, bx=i=>40+i*(bw+14);
     btn(bx(0),630,bw,80,G.diff[0].toUpperCase()+G.diff.slice(1),null,()=>{ const k=Object.keys(DIFFS); G.diff=k[(k.indexOf(G.diff)+1)%k.length]; $('#diff').value=G.diff; drawPanel(); });
     btn(bx(1),630,bw,80,`Comfort ${G.comfort?'on':'off'}`,null,()=>{ G.comfort=!G.comfort; $('#comfort').checked=G.comfort; drawPanel(); });
@@ -903,7 +1184,7 @@ function drawPanel(mode=panelMode){
   } else if(mode==='loading'){
     x.fillStyle='#fff'; x.font='700 40px system-ui'; x.textAlign='center'; x.fillText(BSV.msg||'Loading…',512,380);
   } else if(mode==='bs'){
-    const presets=[['Tally Hall','Tally Hall','Relevance'],['Wrong','Everything You Know Is Wrong','Relevance'],['Hardware','Hardware Store Weird Al','Relevance'],['Hail Mary','Project Hail Mary','Relevance'],['Top rated','','Rating']];
+    const presets=[['Tally Hall','Tally Hall','Relevance'],['Wrong','Everything You Know Is Wrong','Relevance'],['Hardware','Hardware Store Weird Al','Relevance'],['Hail Mary','Project Hail Mary','Relevance'],['S. Park','South Park','Relevance']];
     presets.forEach((p,i)=>btn(40+i*160,104,150,58,p[0],null,()=>vrSearch(p[1],p[2])));
     btn(840,104,150,58,'Imported',null,()=>{ BSV.results=BSV.imported.slice(); BSV.msg=BSV.results.length?'':'No zips imported yet (use Load map .zip on the menu)'; drawPanel('bs'); });
     if(BSV.msg){ x.fillStyle='#ffb0b0'; x.font='24px system-ui'; x.textAlign='center'; x.fillText(BSV.msg.slice(0,70),512,200); }
@@ -911,11 +1192,13 @@ function drawPanel(mode=panelMode){
       const name=(m.songName||doc.name||'').slice(0,46);
       btn(40,214+i*66,944,58,name,`${(m.songAuthorName||'').slice(0,30)} · mapped by ${(m.levelAuthorName||'').slice(0,24)} · ${sc}%`,()=>{ BSV.sel=doc; showPanel('bsdiff'); },hex(pickStage(doc).L)); });
     if(!BSV.results.length&&!BSV.msg){ x.fillStyle='#b9b0c4'; x.font='28px system-ui'; x.textAlign='center'; x.fillText('Pick a search above',512,380); }
-    btn(40,620,200,90,'◂ Prev',null,()=>{ if(BSV.page>0) vrSearch(BSV.query,BSV.sort,BSV.page-1); });
-    btn(256,620,200,90,'Next ▸',null,()=>vrSearch(BSV.query,BSV.sort,BSV.page+1));
-    const stName=BSV.stage==='auto'?'Auto':(THEMES.find(T=>T.id===BSV.stage)?.title||'').slice(0,10);
-    btn(472,620,300,90,(G.anyAngle?'∠ ':'')+'Stage: '+stName,null,()=>{ const ids=['auto',...THEMES.map(T=>T.id)]; BSV.stage=ids[(ids.indexOf(BSV.stage)+1)%ids.length]; $('#bsStage').value=BSV.stage; drawPanel(); });
-    btn(788,620,196,90,'More ▸',null,()=>showPanel('menu'));
+    const bw=172, bx=i=>40+i*(bw+14);
+    btn(bx(0),620,bw,90,'◂ Prev',null,()=>{ if(BSV.page>0) vrSearch(BSV.query,BSV.sort,BSV.page-1); });
+    btn(bx(1),620,bw,90,'Next ▸',null,()=>vrSearch(BSV.query,BSV.sort,BSV.page+1));
+    const stName=BSV.stage==='auto'?'Auto':(THEMES.find(T=>T.id===BSV.stage)?.short||'');
+    btn(bx(2),620,bw,90,'Stage: '+stName,null,()=>{ const ids=['auto',...THEMES.map(T=>T.id)]; BSV.stage=ids[(ids.indexOf(BSV.stage)+1)%ids.length]; $('#bsStage').value=BSV.stage; drawPanel(); });
+    btn(bx(3),620,bw,90,`Any angle: ${G.anyAngle?'ON':'off'}`,null,()=>{ G.anyAngle=!G.anyAngle; $('#anyAngle').checked=G.anyAngle; drawPanel(); });
+    btn(bx(4),620,bw,90,'More ▸',null,()=>showPanel('menu'));
   } else if(mode==='bsdiff'){
     const doc=BSV.sel, m=doc.metadata||{};
     x.textAlign='center'; x.fillStyle='#fff'; x.font='700 36px system-ui'; x.fillText((m.songName||doc.name).slice(0,44),512,160);
@@ -1037,14 +1320,14 @@ function cutNote(a,s){
     s.gamepad?.hapticActuators?.[0]?.pulse?.(1,150); popup('BOMB!',pos,'#ff5040',0.3,0.8); breakCombo(); return; }
   const sp=Math.hypot(s.vel.x,s.vel.y);
   const right=s.hand<0||s.hand===n.hand;
-  let good=right&&sp>(G.anyAngle?0.3:0.6);
+  let good=G.anyAngle?right:(right&&sp>0.6);
   if(good&&n.dir!==8&&!G.anyAngle){ const d=DIRS[n.dir]; good=(s.vel.x*d[0]+s.vel.y*d[1])/sp>0.35; }
   noteGroup.remove(a.obj);
   const col=n.gold?0xffd54a:handColor(n.hand);
   const cx=sp>0.01?s.vel.x/sp:0, cy=sp>0.01?s.vel.y/sp:-1;
   spawnHalves(pos,col,cx,cy); burst(pos,col,good?26:10);
   sfxHit(good); s.gamepad?.hapticActuators?.[0]?.pulse?.(good?0.9:0.4,good?45:25);
-  const before=G.score; addHit(good,sp);
+  const before=G.score; addHit(good,G.anyAngle?s.vel.length():sp);
   if(good&&n.gold){ G.score+=(G.score-before)*4; popup('CLEARANCE! ×5',pos.clone().add(new THREE.Vector3(0,0.4,0)),'#ffd54a',0.3); chime([880,1175,1568]); }
   popup(good?'+'+(G.score-before):(right?'BAD CUT':'WRONG COLOUR'),pos,good?'#ffffff':'#ff7a7a',good?0.22:0.2,0.6);
   // easter eggs
@@ -1054,6 +1337,7 @@ function cutNote(a,s){
     G.lastDbl={t:n.t,hand:n.hand};
   }
   if(curTheme.id==='wrong'&&G.combo===50&&!G.flipped){ G.flipped=true; env.onEgg?.('flip'); popup('WRONG WAY UP!',new THREE.Vector3(0,2.4,-3),'#7cff3f',0.5,2.5); chime([784,659,523,392]); }
+  if(curTheme.id==='canada'&&G.combo===30){ env.onEgg?.('moose'); popup('A WILD MOOSE APPEARS',new THREE.Vector3(0,2.6,-3),'#ffffff',0.4,2.5); chime([392,330,262]); }
   if(curTheme.id==='hardware'&&G.combo>0&&G.combo%40===0){ env.onEgg?.('sign'); popup('NEW AISLE UNLOCKED',new THREE.Vector3(0,2.6,-3),'#ffffff',0.35,2); }
 }
 function missNote(a){ a.done=true; noteGroup.remove(a.obj); if(a.n.bomb) return; G.miss++; breakCombo(); popup('MISS',new THREE.Vector3(a.obj.position.x,a.obj.position.y,-1.2),'#ff6b6b',0.2,0.6); }
