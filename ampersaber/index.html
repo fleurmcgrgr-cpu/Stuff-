@@ -299,9 +299,20 @@ function analyzeSong(buf, diffKey, mirror, seedStr, themeId){
 
 /* ───────────── BeatSaver ───────────── */
 const BS_API='https://api.beatsaver.com';
-const BSV={imported:[],results:[],page:0,query:'',sort:'Rating',stage:'auto',sel:null,msg:''};
+const BSV={typed:'',imported:[],results:[],page:0,query:'',sort:'Rating',stage:'auto',sel:null,msg:''};
 const bsCache=new Map();
+const SP_QUERIES=['Blame Canada','South Park',"Kyle's Mom",'Uncle Fucka','Mountain Town','Chef Aid','Scuzzlebutt'];
 async function bsSearch(q,sort='Relevance',page=0){
+  if((q||'').trim().toLowerCase()==='south park'&&page===0){
+    const lists=await Promise.all(SP_QUERIES.map(x=>bsSearchOne(x,'Relevance',0).catch(()=>[])));
+    const seen=new Set(), out=[];
+    lists.forEach((l,i)=>l.filter(d=>i===1||/south park|blame canada|kyle|broflovski|uncle f|mountain town|chef|scuzzlebutt|cartman|shaiman|trey parker/i.test(JSON.stringify(d.metadata||{})+d.name))
+      .forEach(d=>{ if(!seen.has(d.id)){ seen.add(d.id); out.push(d); } }));
+    return out;
+  }
+  return bsSearchOne(q,sort,page);
+}
+async function bsSearchOne(q,sort='Relevance',page=0){
   const url=`${BS_API}/search/text/${page}?sortOrder=${encodeURIComponent(sort)}`+(q?`&q=${encodeURIComponent(q)}`:'');
   const r=await fetch(url); if(!r.ok) throw new Error('BeatSaver said '+r.status);
   const j=await r.json();
@@ -317,7 +328,7 @@ function pickStage(doc){
   if(txt.includes('everything you know is wrong')) return byId('wrong');
   if(txt.includes('hardware store')) return byId('hardware');
   if(txt.includes('hail mary')) return byId('hail');
-  if(/blame canada|south park|trey parker|uncle fuck|kyle'?s mom|mountain town|chef aid|scuzzlebutt/.test(txt)) return byId('canada');
+  if(/blame canada|south park|trey parker|broflovski|cartman|shaiman|uncle fuck|kyle'?s mom|mountain town|chef aid|scuzzlebutt/.test(txt)) return byId('canada');
   if(txt.includes('tally hall')||(m.songName||'').trim()==='&') return byId('amp');
   return byId('free');
 }
@@ -1151,14 +1162,15 @@ function drawPanel(mode=panelMode){
   x.clearRect(0,0,1024,768);
   x.fillStyle='#0d0814ee'; x.beginPath(); x.roundRect(0,0,1024,768,40); x.fill();
   x.strokeStyle='#ffffff33'; x.lineWidth=3; x.stroke();
-  x.textAlign='center'; x.fillStyle='#fff'; x.font='900 56px system-ui'; x.fillText('AMPER',430,80);
+  x.textAlign='center'; x.fillStyle='#fff'; x.font='900 56px system-ui'; x.fillText('AMPER',415,80);
   x.fillStyle='#ff3b6b'; x.font='italic 900 64px Georgia, serif'; x.fillText('&',538,82);
-  x.fillStyle='#fff'; x.font='900 56px system-ui'; x.fillText('SABER',650,80);
+  x.fillStyle='#fff'; x.font='900 56px system-ui'; x.fillText('SABER',664,80);
   const btn=(bx,by,bw,bh,label,sub,action,accent)=>{ const i=panelItems.length; panelItems.push({x:bx,y:by,w:bw,h:bh,action});
     const hov=hovered.includes(i);
     x.fillStyle=hov?'#ffffff33':'#ffffff14'; x.beginPath(); x.roundRect(bx,by,bw,bh,18); x.fill();
     if(accent){ x.fillStyle=accent; x.beginPath(); x.roundRect(bx,by,12,bh,[18,0,0,18]); x.fill(); }
-    x.fillStyle='#fff'; x.textAlign=sub?'left':'center'; x.font=`700 ${sub?34:32}px system-ui`;
+    x.fillStyle='#fff'; x.textAlign=sub?'left':'center'; let fs=sub?34:32; x.font=`700 ${fs}px system-ui`;
+    while(fs>16&&x.measureText(label).width>bw-(sub?50:20)){ fs-=2; x.font=`700 ${fs}px system-ui`; }
     x.fillText(label,sub?bx+34:bx+bw/2,sub?by+bh/2-4:by+bh/2+11);
     if(sub){ x.fillStyle='#b9b0c4'; x.font='24px system-ui'; x.fillText(sub,bx+34,by+bh/2+28); } };
   if(mode==='menu'){
@@ -1184,9 +1196,10 @@ function drawPanel(mode=panelMode){
   } else if(mode==='loading'){
     x.fillStyle='#fff'; x.font='700 40px system-ui'; x.textAlign='center'; x.fillText(BSV.msg||'Loading…',512,380);
   } else if(mode==='bs'){
-    const presets=[['Tally Hall','Tally Hall','Relevance'],['Wrong','Everything You Know Is Wrong','Relevance'],['Hardware','Hardware Store Weird Al','Relevance'],['Hail Mary','Project Hail Mary','Relevance'],['S. Park','South Park','Relevance']];
-    presets.forEach((p,i)=>btn(40+i*160,104,150,58,p[0],null,()=>vrSearch(p[1],p[2])));
-    btn(840,104,150,58,'Imported',null,()=>{ BSV.results=BSV.imported.slice(); BSV.msg=BSV.results.length?'':'No zips imported yet (use Load map .zip on the menu)'; drawPanel('bs'); });
+    const presets=[['Tally Hall','Tally Hall','Relevance'],['Wrong','Everything You Know Is Wrong','Relevance'],['Hardware','Hardware Store Weird Al','Relevance'],['Hail Mary','Project Hail Mary','Relevance'],['South Park','South Park','Relevance']];
+    btn(40,104,128,58,'⌨ Type',null,()=>showPanel('kbd'),'#ffffff');
+    presets.forEach((p,i)=>btn(176+i*136,104,128,58,p[0],null,()=>vrSearch(p[1],p[2])));
+    btn(856,104,128,58,'Imported',null,()=>{ BSV.results=BSV.imported.slice(); BSV.msg=BSV.results.length?'':'No zips imported yet (use Load map .zip on the menu)'; drawPanel('bs'); });
     if(BSV.msg){ x.fillStyle='#ffb0b0'; x.font='24px system-ui'; x.textAlign='center'; x.fillText(BSV.msg.slice(0,70),512,200); }
     BSV.results.slice(0,6).forEach((doc,i)=>{ const m=doc.metadata||{}, sc=Math.round((doc.stats?.score||0)*100);
       const name=(m.songName||doc.name||'').slice(0,46);
@@ -1199,6 +1212,19 @@ function drawPanel(mode=panelMode){
     btn(bx(2),620,bw,90,'Stage: '+stName,null,()=>{ const ids=['auto',...THEMES.map(T=>T.id)]; BSV.stage=ids[(ids.indexOf(BSV.stage)+1)%ids.length]; $('#bsStage').value=BSV.stage; drawPanel(); });
     btn(bx(3),620,bw,90,`Any angle: ${G.anyAngle?'ON':'off'}`,null,()=>{ G.anyAngle=!G.anyAngle; $('#anyAngle').checked=G.anyAngle; drawPanel(); });
     btn(bx(4),620,bw,90,'More ▸',null,()=>showPanel('menu'));
+  } else if(mode==='kbd'){
+    x.fillStyle='#ffffff18'; x.beginPath(); x.roundRect(60,100,904,70,14); x.fill();
+    x.fillStyle='#fff'; x.font='600 38px system-ui'; x.textAlign='left';
+    const shown=BSV.typed.length>36?'…'+BSV.typed.slice(-35):BSV.typed; x.fillText(shown+((performance.now()/500|0)%2?'|':' '),84,148);
+    const rows=['1234567890','QWERTYUIOP','ASDFGHJKL\'','ZXCVBNM&-.'];
+    rows.forEach((r,ri)=>[...r].forEach((ch,ci)=>{ const kw=84, ox=(1024-r.length*(kw+8)+8)/2;
+      btn(ox+ci*(kw+8),196+ri*86,kw,76,ch,null,()=>{ if(BSV.typed.length<60) BSV.typed+=ch.toLowerCase(); drawPanel(); }); }));
+    btn(60,548,150,80,'◂ Back',null,()=>showPanel('bs'));
+    btn(222,548,150,80,'Clear',null,()=>{ BSV.typed=''; drawPanel(); });
+    btn(384,548,300,80,'Space',null,()=>{ BSV.typed+=' '; drawPanel(); });
+    btn(696,548,110,80,'⌫',null,()=>{ BSV.typed=BSV.typed.slice(0,-1); drawPanel(); });
+    btn(818,548,146,80,'Search',null,()=>{ const q=BSV.typed.trim(); showPanel('bs'); vrSearch(q,q?'Relevance':'Rating'); },'#7dff9b');
+    x.fillStyle='#b9b0c4'; x.font='24px system-ui'; x.textAlign='center'; x.fillText('Type a song, artist or mapper, or a map code like 714d',512,680);
   } else if(mode==='bsdiff'){
     const doc=BSV.sel, m=doc.metadata||{};
     x.textAlign='center'; x.fillStyle='#fff'; x.font='700 36px system-ui'; x.fillText((m.songName||doc.name).slice(0,44),512,160);
@@ -1215,7 +1241,10 @@ function vrHome(){
 }
 async function vrSearch(q,sort,page=0){
   BSV.query=q; BSV.sort=sort; BSV.page=page; BSV.msg='Searching…'; drawPanel('bs');
-  try{ BSV.results=await bsSearch(q,sort,page); BSV.msg=BSV.results.length?'':'No maps found'; }
+  try{
+    let res=await bsSearch(q,sort,page);
+    if(/^[0-9a-f]{1,6}$/i.test(q)&&page===0){ try{ const d=await bsById(q); res=[d,...res.filter(r=>r.id!==d.id)]; }catch(e){} }
+    BSV.results=res; BSV.msg=BSV.results.length?'':'No maps found'; }
   catch(e){ BSV.results=BSV.imported.slice(); BSV.msg="Can't reach BeatSaver here. Showing imported zips"; }
   if(panelMode==='bs') drawPanel('bs');
 }
@@ -1456,6 +1485,7 @@ renderer.setAnimationLoop(()=>{
   hudL.mesh.visible=hudR.mesh.visible=hudOn;
   hudTimer+=dt; if(hudOn&&(hudDirty||hudTimer>0.25)){ drawHUD(); hudDirty=false; hudTimer=0; }
   if(xr) updateLasers(); else sabers.forEach(s=>s.laser.visible=false);
+  if(panel.mesh.visible&&panelMode==='kbd'&&((t*2)|0)!==G._blink){ G._blink=(t*2)|0; drawPanel(); }
   renderer.render(scene,camera);
 });
 
