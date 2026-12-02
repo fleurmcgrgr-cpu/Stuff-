@@ -163,6 +163,10 @@ function disposeGroup(g){ g.traverse(o=>{ o.geometry?.dispose?.(); if (o.materia
 /* ───────────── audio ───────────── */
 const actx = new (window.AudioContext || window.webkitAudioContext)();
 const musicGain = actx.createGain(); musicGain.gain.value = 0.9; musicGain.connect(actx.destination);
+const analyser = actx.createAnalyser(); analyser.fftSize=1024; analyser.smoothingTimeConstant=0.35; musicGain.connect(analyser);
+const fbuf=new Uint8Array(analyser.frequencyBinCount); let vocMax=0.05;
+function updateVocal(){ analyser.getByteFrequencyData(fbuf); const bw=actx.sampleRate/analyser.fftSize, a=Math.floor(250/bw), b=Math.ceil(3200/bw);
+  let s=0; for(let i=a;i<=b;i++) s+=fbuf[i]; s/=(b-a+1)*255; vocMax=Math.max(vocMax*0.9985,s,0.02); return s/vocMax; }
 const sfxBus = actx.createGain(); sfxBus.gain.value = 0.45; sfxBus.connect(actx.destination);
 function sfxHit(good){
   if (actx.state!=='running') return;
@@ -449,6 +453,24 @@ const laneMatL=new THREE.MeshBasicMaterial({color:0xff0000}), laneMatR=new THREE
 const laneGeo=new THREE.BoxGeometry(0.03,0.01,44);
 const laneL=new THREE.Mesh(laneGeo,laneMatL); laneL.position.set(-0.95,0.006,-22.5); scene.add(laneL);
 const laneR=new THREE.Mesh(laneGeo,laneMatR); laneR.position.set(0.95,0.006,-22.5); scene.add(laneR);
+
+// colour accents shared by every stage: a beat ring round the platform and drifting motes
+const accentRing=new THREE.Mesh(new THREE.RingGeometry(1.12,1.22,72),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.85,side:THREE.DoubleSide}));
+accentRing.rotation.x=-Math.PI/2; accentRing.position.y=0.004; scene.add(accentRing);
+const MOTES=180, motePos=new Float32Array(MOTES*3), moteCol=new Float32Array(MOTES*3);
+for(let i=0;i<MOTES;i++) motePos.set([rand(-9,9),rand(0,5),rand(-30,3)],i*3);
+const moteGeo=new THREE.BufferGeometry(); moteGeo.setAttribute('position',new THREE.BufferAttribute(motePos,3)); moteGeo.setAttribute('color',new THREE.BufferAttribute(moteCol,3));
+const motes=new THREE.Points(moteGeo,new THREE.PointsMaterial({size:0.06,vertexColors:true,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false}));
+motes.frustumCulled=false; scene.add(motes);
+let palIdx=0, palPrevPulse=0;
+function applyPalette(T){ const P=(T.palette||['#ffffff']).map(c=>new THREE.Color(c));
+  for(let i=0;i<MOTES;i++){ const c=P[i%P.length]; moteCol.set([c.r,c.g,c.b],i*3); } moteGeo.attributes.color.needsUpdate=true; accentRing.material.color.copy(P[0]); }
+function updatePalette(dt,p){ const P=curTheme?.palette; if(!P) return;
+  if(p>0.6&&palPrevPulse<=0.6){ palIdx=(palIdx+1)%P.length; accentRing.material.color.set(P[palIdx]); }
+  palPrevPulse=p; accentRing.scale.setScalar(1+0.06*p);
+  for(let i=0;i<MOTES;i++){ motePos[i*3+1]+=dt*(0.15+(i%7)*0.03); if(motePos[i*3+1]>5) motePos[i*3+1]=0; }
+  moteGeo.attributes.position.needsUpdate=true; }
+const palColor=()=>{ const P=curTheme?.palette; return P?P[Math.floor(Math.random()*P.length)]:'#ffffff'; };
 
 /* ───────────── stage themes ───────────── */
 const plane1=new THREE.PlaneGeometry(1,1);
@@ -849,11 +871,20 @@ function personTexture(seed,{leader=false,arms='up'}={}){
   // eyes + mouth
   for(const ex of [106,150]){ P('#ffffff',()=>x.ellipse(ex,118,22,25,0,0,Math.PI*2)); P('#111',()=>x.arc(ex+(ex<128?6:-6),120,4.5,0,Math.PI*2)); }
   if(leader){ x.lineWidth=4; x.beginPath(); x.arc(106,118,27,0,Math.PI*2); x.moveTo(177,118); x.arc(150,118,27,0,Math.PI*2); x.moveTo(133,118); x.lineTo(123,118); x.stroke(); x.lineWidth=5; }
-  x.beginPath(); if(leader){ P('#5a1a1a',()=>x.ellipse(128,168,16,12,0,0,Math.PI*2)); } else { x.moveTo(114,170); x.quadraticCurveTo(128,162+r()*16,142,170); x.stroke(); }
   // angry brows
   x.beginPath(); x.moveTo(86,90); x.lineTo(118,100); x.moveTo(170,90); x.lineTo(138,100); x.stroke();
   return canvasTex(c);
 }
+const MOUTHS=(()=>{ const out=[];
+  for(let k=0;k<4;k++){ const [c,x]=cutoutCanvas(128,96); x.lineWidth=5;
+    if(k===0){ x.beginPath(); x.moveTo(34,48); x.quadraticCurveTo(64,56,94,48); x.stroke(); }
+    else { const w=[0,18,30,40][k], h=[0,10,22,34][k];
+      x.fillStyle='#3a0d0d'; x.beginPath(); x.ellipse(64,48,w,h,0,0,Math.PI*2); x.fill(); x.stroke();
+      if(k>=2){ x.fillStyle='#d9536a'; x.beginPath(); x.ellipse(64,48+h*0.55,w*0.55,h*0.35,0,0,Math.PI*2); x.fill(); }
+      if(k===3){ x.fillStyle='#ffffff'; x.fillRect(64-w*0.6,48-h+4,w*1.2,8); } }
+    out.push(new THREE.MeshBasicMaterial({map:canvasTex(c),transparent:true,alphaTest:0.3,side:THREE.DoubleSide,depthWrite:false})); }
+  return out; })();
+const mouthGeo=new THREE.PlaneGeometry(0.22,0.165);
 function shade(hexc){ const c=new THREE.Color(hexc); c.multiplyScalar(0.7); return '#'+c.getHexString(); }
 const SIGN_TEXTS=['BLAME CANADA','BLAME CANADA','BLAME CANADA!','BLAME CANADA','IT’S ALL THEIR FAULT','TOO POLITE TO TRUST','MOOSE = SUSPICIOUS','THE SYRUP IS A COVER-UP','CANADA AGAIN?!','WE WANT ANSWERS, EH?','SORRY ISN’T ENOUGH','BLAME CANADA'];
 function signTexture(text,ink='#c62828'){
@@ -892,10 +923,11 @@ function buildCanada(T){
     const m=flat(canvasTex(hc),7,7); m.position.set((i%2?1:-1)*rand(14,30),3.4,rand(-45,-70)); g.add(m); }
   function pick6(a,i){ return a[i%a.length]; }
   // the crowd
-  const crowd=[], signs=[];
+  const crowd=[], signs=[], mouths=[];
   const stickMat=new THREE.MeshLambertMaterial({color:0x8a6a3a}), stickGeo=new THREE.BoxGeometry(0.04,0.9,0.04);
   const addPerson=(x,z,seed,scale=1)=>{
     const pg=new THREE.Group(); const body=flat(personTexture(seed),0.9,1.4); body.position.y=0.7; pg.add(body);
+    const mouth=new THREE.Mesh(mouthGeo,MOUTHS[0]); mouth.position.set(0,0.805,0.006); pg.add(mouth); mouths.push({m:mouth,ph:rand(0,6),bias:rand(-0.12,0.12)});
     const stick=new THREE.Mesh(stickGeo,stickMat); stick.position.set(0,1.75,-0.02); pg.add(stick);
     const text=SIGN_TEXTS[seed%SIGN_TEXTS.length];
     const sign=flat(signTexture(text,seed%3===0?'#1d3f8a':'#c62828'),1.1,0.55); sign.position.set(0,2.35,0.01); sign.userData.orig=sign.material.map; pg.add(sign); signs.push(sign);
@@ -908,6 +940,7 @@ function buildCanada(T){
   const lead=new THREE.Group();
   const crate=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.9,1.2),new THREE.MeshLambertMaterial({color:0xa87a44})); crate.position.y=0.45; lead.add(crate);
   const lb=flat(personTexture(777,{leader:true,arms:'mega'}),1.15,1.8); lb.position.y=0.9+0.9; lead.add(lb);
+  const lm=new THREE.Mesh(mouthGeo,MOUTHS[0]); lm.scale.setScalar(1.28); lm.position.set(0,0.105*1.8/1.4*1.0,0.006); lb.add(lm); mouths.push({m:lm,ph:0,bias:0.15});
   lead.scale.setScalar(1.6); lead.position.set(0,0,-30); g.add(lead);
   // a giant banner behind the leader
   const banner=flat(signTexture('BLAME CANADA','#c62828'),8,3.2); banner.position.set(0,6.4,-40); g.add(banner);
@@ -933,6 +966,10 @@ function buildCanada(T){
       for(const pg of crowd){ const u=pg.userData; pg.position.y=Math.abs(Math.sin(t*u.rate*0.5+u.ph))*0.14*(0.35+p); }
       for(const s of signs) s.rotation.z=Math.sin(t*3+s.id)*0.08*(0.5+p);
       lb.position.y=1.8+Math.abs(Math.sin(t*3))*0.06; lb.rotation.z=Math.sin(t*2.2)*0.05;
+      // everyone sings along: mouths follow the vocals in the music (idle chanting in the menu)
+      const v=G.state==='playing'?G.vocal:(Math.sin(t*2.4)>0.2?0.55+0.4*Math.sin(t*11):0);
+      for(const o of mouths){ const open=v+o.bias+0.22*Math.sin(t*13+o.ph);
+        o.m.material=MOUTHS[open<0.32?0:open<0.55?1:open<0.8?2:3]; }
       banner.scale.setScalar(1+0.04*p);
       for(let i=0;i<SN;i++){ sp[i*3+1]-=dt*(0.8+(i%5)*0.12); sp[i*3]+=Math.sin(t+i)*dt*0.2; if(sp[i*3+1]<0) sp[i*3+1]=18; }
       sGeo.attributes.position.needsUpdate=true;
@@ -948,106 +985,179 @@ function buildCanada(T){
 function buildOuter(T){
   const g=new THREE.Group();
   g.add(starField(2600,195,2));
-  const sun=makeStar(10,0xfff2c4,0xff9a30,'#ffd890'); sun.group.position.set(0,16,-170); g.add(sun.group);
-  const sunLight=new THREE.DirectionalLight(0xfff0d8,1.5); sunLight.position.copy(sun.group.position); g.add(sunLight);
+  const SUNPOS=new THREE.Vector3(0,16,-170);
+  const sun=makeStar(10,0xfff2c4,0xff9a30,'#ffd890'); sun.group.position.copy(SUNPOS); g.add(sun.group);
+  const sunLight=new THREE.DirectionalLight(0xfff0d8,1.5); sunLight.position.copy(SUNPOS); g.add(sunLight);
   const W=384,H=192, N=s=>makeNoise3(s);
-  // forest home world with a little campfire glow
-  const nH=N(41), nH2=N(42);
-  const homeTex=sphereTexture('ow-home',W,H,(x,y,z,lat)=>{ const n=fbm(nH,x*2,y*2,z*2), d=fbm(nH2,x*6,y*6,z*6);
-    if(Math.abs(lat)>1.25) return [230,236,240,255]; if(n<0.45) return mixc([40,96,150],[20,60,110],clamp((0.45-n)*6,0,1));
-    return mixc(mixc([46,92,48],[70,120,60],d),[120,100,70],clamp((n-0.6)*4,0,1)); });
+  const glowSprite=(col,sc)=>{ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture(col),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false})); sp.scale.setScalar(sc); return sp; };
+  const pointsOf=(n,col,size)=>{ const pos=new Float32Array(n*3); const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:col,size,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false})); pts.frustumCulled=false; return {pts,pos,geo}; };
+
+  // ── forested home world: big crater, geysers, a little grey moon
+  const nH=N(41), nH2=N(42), crater=new THREE.Vector3(0.3,0.6,0.74).normalize();
+  const homeTex=sphereTexture('ow-home2',512,256,(x,y,z,lat)=>{ const n=fbm(nH,x*2,y*2,z*2), d=fbm(nH2,x*6,y*6,z*6);
+    const cd=Math.acos(clamp(x*crater.x+y*crater.y+z*crater.z,-1,1));
+    if(cd<0.42) return mixc([92,74,52],[132,108,72],d);                 // crater floor
+    if(cd<0.5) return [70,56,40,255];                                  // crater rim
+    if(Math.abs(lat)>1.25) return [232,238,242,255];
+    if(n<0.44) return mixc([46,110,160],[22,64,118],clamp((0.44-n)*6,0,1));
+    return mixc(mixc([38,84,44],[66,116,56],d),[118,98,66],clamp((n-0.62)*4,0,1)); });
   const home=makePlanet(5,homeTex,0x9fd6ff,{pw:2.4,it:1.1}); home.position.set(-26,2,-70); g.add(home);
-  // sandy twins pouring sand between them
+  const geys=pointsOf(240,0xeaf6ff,0.18); home.userData.body.add(geys.pts);
+  const gLife=new Float32Array(240), gVel=new Float32Array(240*3); const gBase=[];
+  for(let k=0;k<4;k++){ const d=crater.clone().add(new THREE.Vector3(rand(-0.25,0.25),rand(-0.25,0.25),rand(-0.25,0.25))).normalize(); gBase.push(d); }
+  const attle=makePlanet(1.1,sphereTexture('ow-attle',256,128,(x,y,z)=>{ const n=fbm(nH2,x*5,y*5,z*5); const c=110+n*90; return [c,c*0.98,c*0.95,255]; }),null);
+  g.add(attle);
+
+  // ── the twins: sand pours from the dark twin to the orange twin over the loop
   const nS=N(43);
-  const sandA=sphereTexture('ow-sandA',W,H,(x,y,z)=>{ const n=fbm(nS,x*2.5,y*6,z*2.5); return mixc([214,170,110],[168,110,62],n); });
-  const sandB=sphereTexture('ow-sandB',W,H,(x,y,z)=>{ const n=fbm(nS,x*3+4,y*3,z*3); return mixc([120,96,80],[176,140,104],n); });
+  const emberTex=sphereTexture('ow-ember',W,H,(x,y,z)=>{ const n=fbm(nS,x*2.5,y*6,z*2.5); return mixc([226,150,80],[170,84,40],n); });
+  const ashTex=sphereTexture('ow-ash',W,H,(x,y,z)=>{ const n=fbm(nS,x*3+4,y*3,z*3); return mixc([86,80,82],[150,140,132],n); });
   const twins=new THREE.Group(); twins.position.set(30,10,-110); g.add(twins);
-  const tA=makePlanet(4,sandA,0xffd2a0,{pw:2,it:0.9}); tA.position.x=-5.5; twins.add(tA);
-  const tB=makePlanet(3.6,sandB,0xffc890,{pw:2,it:0.7}); tB.position.x=5.5; twins.add(tB);
-  const SC=500, sPos=new Float32Array(SC*3), sU=new Float32Array(SC); for(let i=0;i<SC;i++) sU[i]=Math.random();
-  const sGeo=new THREE.BufferGeometry(); sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));
-  const sandCol=new THREE.Points(sGeo,new THREE.PointsMaterial({color:0xe0b070,size:0.35,transparent:true,opacity:0.8,fog:false})); sandCol.frustumCulled=false; twins.add(sandCol);
-  // stormy ocean giant with waterspouts
+  const ember=makePlanet(4.2,emberTex,0xffb070,{pw:2,it:0.9}); ember.position.x=-5.8; twins.add(ember);
+  const ash=makePlanet(3.7,ashTex,0xd8c8b0,{pw:2,it:0.6}); ash.position.x=5.8; twins.add(ash);
+  const sand=pointsOf(600,0xe8b878,0.32); sand.pts.material.blending=THREE.NormalBlending; twins.add(sand.pts); const sU=new Float32Array(600).map(()=>Math.random());
+
+  // ── giant ocean world: islands, waterspouts, swirling green storms
   const nO=N(44);
-  const oceanTex=sphereTexture('ow-ocean',512,256,(x,y,z)=>{ const sw=fbm(nO,x*3,y*3,z*3); const n=fbm(nO,x*1.5+sw*2,y*4+sw,z*1.5); return mixc([24,110,96],[96,190,170],n); });
+  const oceanTex=sphereTexture('ow-ocean2',512,256,(x,y,z)=>{ const sw=fbm(nO,x*3,y*3,z*3); const n=fbm(nO,x*1.5+sw*2,y*4+sw,z*1.5); return mixc([18,96,84],[110,196,168],n); });
   const ocean=makePlanet(11,oceanTex,0x7ff0d0,{pw:2.2,it:1.4}); ocean.position.set(-60,-6,-130); g.add(ocean);
-  const spoutMat=new THREE.MeshStandardMaterial({color:0xcfeee6,transparent:true,opacity:0.6});
-  const spouts=[]; for(let i=0;i<5;i++){ const sp=new THREE.Mesh(new THREE.ConeGeometry(1,6,10,1,true),spoutMat); const a=i/5*Math.PI*2;
-    const dir=new THREE.Vector3(Math.cos(a)*0.7,Math.sin(a)*0.5+0.3,0.5).normalize(); sp.position.copy(dir.clone().multiplyScalar(13)); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),dir); ocean.add(sp); spouts.push(sp); }
-  // a crumbling hollow world around a black hole
+  const islandMat=new THREE.MeshStandardMaterial({color:0x3f7a3a,flatShading:true});
+  for(let i=0;i<6;i++){ const d=new THREE.Vector3().randomDirection(); const is=new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.8,1.4),0),islandMat); is.position.copy(d.multiplyScalar(10.9)); ocean.userData.body.add(is); }
+  const spoutMat=new THREE.MeshStandardMaterial({color:0xcfeee6,transparent:true,opacity:0.55});
+  const spouts=[]; for(let i=0;i<6;i++){ const sp=new THREE.Mesh(new THREE.ConeGeometry(1.1,7,10,1,true),spoutMat); const a=i/6*Math.PI*2;
+    const dir=new THREE.Vector3(Math.cos(a)*0.7,Math.sin(a)*0.6+0.2,0.45).normalize(); sp.position.copy(dir.clone().multiplyScalar(13.5)); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),dir); ocean.add(sp); spouts.push(sp); }
+
+  // ── the hollow world: cracked crust over a black hole, pelted by its volcanic moon
   const nB=N(45);
-  const hollowTex=sphereTexture('ow-hollow',W,H,(x,y,z)=>{ const n=fbm(nB,x*4,y*4,z*4,6); const c=60+n*110; return [c*0.9,c*0.85,c*1.05,255]; });
+  const hollowTex=sphereTexture('ow-hollow2',W,H,(x,y,z)=>{ const n=fbm(nB,x*4,y*4,z*4,6); const crack=Math.abs(fbm(nB,x*9,y*9,z*9)-0.5)<0.03;
+    if(crack) return [30,24,40,255]; const c=70+n*110; return [c*0.82,c*0.86,c*1.06,255]; });
   const hollow=new THREE.Group(); hollow.position.set(46,-10,-90); g.add(hollow);
-  const shell=new THREE.Mesh(new THREE.SphereGeometry(5,40,20,0,Math.PI*2,0.0,Math.PI*0.72),new THREE.MeshStandardMaterial({map:hollowTex,side:THREE.DoubleSide,roughness:1,fog:false})); hollow.add(shell);
-  const hole=new THREE.Mesh(new THREE.SphereGeometry(1.2,24,12),new THREE.MeshBasicMaterial({color:0x000000})); hollow.add(hole);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.7,0.12,8,40),new THREE.MeshBasicMaterial({color:0xff9a4a,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false})); hollow.add(ring);
-  const chunks=[]; for(let i=0;i<14;i++){ const c=new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.3,0.8),0),new THREE.MeshStandardMaterial({color:0x6a6070,flatShading:true})); c.userData={a:rand(0,6.28),r:rand(6,9),y:rand(-2,2),v:rand(0.1,0.3)}; hollow.add(c); chunks.push(c); }
-  // a thorny, icy-shelled world
+  const shell=new THREE.Mesh(new THREE.SphereGeometry(5,40,20,0,Math.PI*2,0,Math.PI*0.72),new THREE.MeshStandardMaterial({map:hollowTex,side:THREE.DoubleSide,roughness:1,fog:false})); hollow.add(shell);
+  hollow.add(new THREE.Mesh(new THREE.SphereGeometry(1.2,24,12),new THREE.MeshBasicMaterial({color:0x000000})));
+  const disk=new THREE.Mesh(new THREE.RingGeometry(1.4,2.4,48),new THREE.MeshBasicMaterial({color:0xff9a4a,transparent:true,opacity:0.75,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})); hollow.add(disk);
+  const chunks=[]; for(let i=0;i<14;i++){ const c=new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.3,0.8),0),new THREE.MeshStandardMaterial({color:0x6a6878,flatShading:true})); c.userData={a:rand(0,6.28),r:rand(6,9),y:rand(-2,2),v:rand(0.1,0.3)}; hollow.add(c); chunks.push(c); }
+  const lantern=makePlanet(1.6,sphereTexture('ow-lantern',256,128,(x,y,z)=>{ const n=fbm(nB,x*5+3,y*5,z*5); return n>0.55?[255,190,80,255]:mixc([90,30,14],[160,50,20],n); }),0xff7a2a,{pw:1.5,it:2});
+  lantern.add(glowSprite('#ff7a2a',6)); g.add(lantern);
+  const lava=pointsOf(160,0xff8a3a,0.35); g.add(lava.pts); const lU=new Float32Array(160).map(()=>Math.random()), lOff=new Float32Array(160*3).map(()=>rand(-1,1));
+
+  // ── the thorny world: vines in a cracked ice shell, with strange lights glowing inside
   const thorny=new THREE.Group(); thorny.position.set(-10,-20,-150); g.add(thorny);
-  thorny.add(new THREE.Mesh(new THREE.SphereGeometry(6,32,16),new THREE.MeshStandardMaterial({color:0x2a3a2a,roughness:1})));
+  thorny.add(new THREE.Mesh(new THREE.SphereGeometry(6,32,16),new THREE.MeshStandardMaterial({color:0x26342a,roughness:1})));
   const thornMat=new THREE.MeshStandardMaterial({color:0x3e5a34,roughness:0.9});
-  for(let i=0;i<40;i++){ const d=new THREE.Vector3().randomDirection(), th=new THREE.Mesh(new THREE.ConeGeometry(0.6,rand(3,7),6),thornMat);
+  for(let i=0;i<46;i++){ const d=new THREE.Vector3().randomDirection(), th=new THREE.Mesh(new THREE.ConeGeometry(0.6,rand(3,8),6),thornMat);
     th.position.copy(d.clone().multiplyScalar(6)); th.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d); thorny.add(th); }
-  const ice=new THREE.Mesh(new THREE.SphereGeometry(8.5,32,16,0,Math.PI*1.3),new THREE.MeshStandardMaterial({color:0xdff4ff,transparent:true,opacity:0.45,side:THREE.DoubleSide})); thorny.add(ice);
-  // the quantum moon: only moves when nobody is looking at it
-  const qTex=sphereTexture('ow-quantum',W,H,(x,y,z)=>{ const n=fbm(nB,x*3+9,y*3,z*3); const c=150+n*70; return [c,c,c*1.02,255]; });
-  const qMoon=makePlanet(2.4,qTex,0xcfd8ff,{pw:1.4,it:1.6,atmoScale:1.35}); g.add(qMoon);
+  thorny.add(new THREE.Mesh(new THREE.SphereGeometry(9,32,16,0,Math.PI*1.35),new THREE.MeshStandardMaterial({color:0xdff4ff,transparent:true,opacity:0.4,side:THREE.DoubleSide})));
+  const lures=[]; for(let i=0;i<5;i++){ const l=glowSprite('#e8f0ff',1.4); l.position.copy(new THREE.Vector3().randomDirection().multiplyScalar(rand(7,8.5))); thorny.add(l); lures.push(l); }
+
+  // ── an icy comet on a long orbit, tail always pointing away from the sun
+  const comet=new THREE.Group(); g.add(comet);
+  comet.add(new THREE.Mesh(new THREE.DodecahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:0xcfe8ff,roughness:0.5,flatShading:true})));
+  const tail=new THREE.Mesh(new THREE.ConeGeometry(1.4,14,16,1,true),new THREE.MeshBasicMaterial({color:0x9fe0ff,transparent:true,opacity:0.35,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  tail.geometry.translate(0,-7,0); comet.add(tail); comet.add(glowSprite('#bfe8ff',5));
+
+  // ── the quantum moon: it only moves when nobody is looking
+  const qMoon=makePlanet(2.4,sphereTexture('ow-quantum',W,H,(x,y,z)=>{ const n=fbm(nB,x*3+9,y*3,z*3); const c=150+n*70; return [c,c,c*1.02,255]; }),0xcfd8ff,{pw:1.4,it:1.6,atmoScale:1.35}); g.add(qMoon);
   const qSpots=[[-14,14,-55],[20,-6,-60],[60,20,-120],[-45,25,-100],[8,30,-80],[-30,-14,-60]];
   let qi=0, qSeen=true; const placeQ=i=>{ qi=i; qMoon.position.set(...qSpots[i]); }; placeQ(0);
-  // campfire beside the platform, with a marshmallow stick
+
+  // ── campfire with a marshmallow
   const camp=new THREE.Group(); camp.position.set(1.6,0,0.2); g.add(camp);
   const logMat=new THREE.MeshStandardMaterial({color:0x5a3a22,roughness:1});
   for(let i=0;i<4;i++){ const lg=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.6,8),logMat); lg.rotation.z=Math.PI/2; lg.rotation.y=i*Math.PI/4; lg.position.y=0.07; camp.add(lg); }
   for(let i=0;i<8;i++){ const st=new THREE.Mesh(new THREE.DodecahedronGeometry(0.08,0),new THREE.MeshStandardMaterial({color:0x777777})); const a=i/8*Math.PI*2; st.position.set(Math.cos(a)*0.38,0.05,Math.sin(a)*0.38); camp.add(st); }
-  const flame=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('#ff9a2a'),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
-  flame.position.y=0.35; flame.scale.set(0.5,0.8,1); camp.add(flame);
+  const flame=glowSprite('#ff9a2a',1); flame.position.y=0.35; camp.add(flame);
   const fireLight=new THREE.PointLight(0xff8a30,1.5,4); fireLight.position.y=0.4; camp.add(fireLight);
   const stick=new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,1.1,5),logMat); stick.position.set(-0.3,0.35,0); stick.rotation.z=1.0; camp.add(stick);
   const mallowMat=new THREE.MeshStandardMaterial({color:0xfaf6ee,roughness:0.9});
   const mallow=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.07,10),mallowMat); mallow.position.set(0.12,0.62,0); mallow.rotation.z=1.0; camp.add(mallow);
   const firePos=new THREE.Vector3(1.6,0.35,0.2);
-  // supernova shell
-  const nova=new THREE.Mesh(new THREE.SphereGeometry(1,40,20),new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
-  nova.position.copy(sun.group.position); g.add(nova);
-  const tmpV=new THREE.Vector3(), camDir=new THREE.Vector3();
-  let roast=0, toasted=false, novaT=-1;
+
+  // ── supernova pieces: collapsed core, expanding blue shockwave shell, equatorial ring, whiteout
+  const core=glowSprite('#ffffff',4); core.position.copy(SUNPOS); core.visible=false; g.add(core);
+  const shockMat=new THREE.ShaderMaterial({uniforms:{c:{value:new THREE.Color(0x8fd0ff)},o:{value:0}},vertexShader:VS_RIM,
+    fragmentShader:`uniform vec3 c; uniform float o; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(1.0-abs(dot(vN,vV)),2.0); gl_FragColor=vec4(c*(0.25+1.6*f)*o,(0.15+0.85*f)*o); }`,
+    transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  const shock=new THREE.Mesh(new THREE.SphereGeometry(1,48,24),shockMat); shock.position.copy(SUNPOS); shock.visible=false; g.add(shock);
+  const ringW=new THREE.Mesh(new THREE.RingGeometry(0.85,1,96),new THREE.MeshBasicMaterial({color:0xd8f0ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+  ringW.position.copy(SUNPOS); ringW.rotation.x=Math.PI/2-0.25; ringW.visible=false; g.add(ringW);
+  const white=new THREE.Mesh(new THREE.SphereGeometry(2,24,12),new THREE.MeshBasicMaterial({color:0xeaf6ff,transparent:true,opacity:0,side:THREE.BackSide,depthTest:false,depthWrite:false,fog:false}));
+  white.renderOrder=999; white.visible=false; scene.add(white); g.userData.extra=white;
+  const hot=new THREE.Color(), cool=new THREE.Color();
+  const tmpV=new THREE.Vector3(), camDir=new THREE.Vector3(), camPos=new THREE.Vector3();
+  let roast=0, toasted=false, novaT=-1, lastLoop=0;
+  const planetsLit=[home,ember,ash,ocean,shell,lantern,attle,qMoon];
+
   return {group:g, fog:null,
+    dispose(){ scene.remove(white); white.geometry.dispose(); white.material.dispose(); },
     update(dt,t,p,prog){
       const playing=G.state==='playing';
-      const loop=playing?prog:((t%22)/22); // the 22-minute loop, sped up
-      // the sun swells and reddens, then goes supernova
-      const age=clamp((loop-0.55)/0.4,0,1);
-      sun.group.scale.setScalar(1+age*0.9);
-      sun.mat.uniforms.uHot.value.setRGB(1,0.95-0.45*age,0.77-0.6*age); sun.mat.uniforms.uCool.value.setRGB(1,0.6-0.35*age,0.19-0.1*age);
-      sun.update(t,p,1);
-      if(loop>0.965&&novaT<0){ novaT=0; if(playing){ popup('SUPERNOVA',new THREE.Vector3(0,2.8,-4),'#bfe6ff',0.45,2.5); } }
-      if(novaT>=0){ novaT+=dt; nova.scale.setScalar(10+novaT*90); nova.material.opacity=clamp(1-novaT/2.5,0,1)*0.9; sun.group.visible=novaT<0.4;
-        if(novaT>2.6){ novaT=-1; nova.material.opacity=0; sun.group.visible=true; } }
-      if(loop<0.5){ sun.group.visible=true; }
-      home.rotation.y+=dt*0.05;
-      twins.rotation.z+=dt*0.04; tA.rotation.y+=dt*0.1; tB.rotation.y-=dt*0.1;
-      const a=tA.position, b=tB.position;
-      for(let i=0;i<SC;i++){ sU[i]+=dt*0.25; if(sU[i]>1) sU[i]-=1; const u=sU[i], w=Math.sin(u*Math.PI)*0.6;
-        sPos[i*3]=a.x+(b.x-a.x)*u+Math.sin(i*1.7+t)*w; sPos[i*3+1]=Math.cos(i*2.3+t)*w; sPos[i*3+2]=Math.sin(i*3.1)*w; }
-      sGeo.attributes.position.needsUpdate=true;
-      ocean.rotation.y+=dt*0.02; spouts.forEach((sp,i)=>{ sp.rotation.y+=dt*2; sp.scale.set(1,1+0.2*Math.sin(t*2+i)+0.3*p,1); });
-      ring.rotation.x=t*0.6; ring.rotation.y=t*0.4;
+      const loop=playing?prog:((t%26)/26);
+      if(loop<lastLoop-0.5){ novaT=-1; } lastLoop=loop;
+      // 1) main sequence → 2) red giant → 3) collapse to a bright point → 4) supernova
+      const giant=clamp((loop-0.5)/0.38,0,1), collapse=clamp((loop-0.88)/0.05,0,1);
+      let scale=(1+giant*1.1)*(1-collapse*0.97);
+      hot.setRGB(1,0.95-0.45*giant,0.77-0.6*giant).lerp(new THREE.Color(0.85,0.93,1),collapse);
+      cool.setRGB(1,0.6-0.35*giant,0.19-0.1*giant).lerp(new THREE.Color(0.6,0.8,1),collapse);
+      sun.mat.uniforms.uHot.value.copy(hot); sun.mat.uniforms.uCool.value.copy(cool);
+      sun.group.scale.setScalar(Math.max(0.03,scale)); sun.update(t,p,1+collapse*0.8);
+      sunLight.color.copy(hot);
+      core.visible=collapse>0.6&&novaT<0; core.scale.setScalar(6+Math.sin(t*30)*1.5); core.material.color.setRGB(0.85,0.93,1);
+      if(loop>0.94&&novaT===-1){ novaT=0; if(playing) popup('SUPERNOVA',new THREE.Vector3(0,2.8,-4),'#bfe6ff',0.45,2.5); chime([1046,784,523,392,262],0.12); }
+      if(novaT>=0){ novaT+=dt;
+        sun.group.visible=false; core.visible=novaT<0.35; core.scale.setScalar(20+novaT*200);
+        const R=novaT*48;                                 // shockwave reaches you in about 3.5 s
+        shock.visible=ringW.visible=true; shock.scale.setScalar(R); shockMat.uniforms.o.value=clamp(1.2-novaT/6,0,1);
+        ringW.scale.setScalar(R*1.6); ringW.material.opacity=clamp(1-novaT/5,0,1);
+        cam(camPos); const dist=camPos.distanceTo(SUNPOS);
+        const w=clamp(1-Math.abs(R-dist)/25,0,1)+clamp((R-dist)/30,0,1)*clamp(1-(novaT-dist/48-1.5)/2,0,1);
+        white.visible=w>0.01; white.position.copy(camPos); white.material.opacity=clamp(w,0,1);
+        planetsLit.forEach(o=>{ o.visible=R<o.position.distanceTo(SUNPOS)+3||o===qMoon; });
+        if(novaT>9){ novaT=-2; } }
+      else { shock.visible=ringW.visible=white.visible=false; sun.group.visible=true; planetsLit.forEach(o=>o.visible=true); }
+      if(novaT===-2&&loop<0.9) novaT=-1;
+      // home: spin, geysers, moon
+      home.userData.body.rotation.y+=dt*0.05;
+      for(let i=0;i<240;i++){ gLife[i]-=dt; if(gLife[i]<=0){ const b=gBase[i%4]; gLife[i]=rand(0.6,1.4)*(Math.sin(t*0.7+i%4)>0?1:0.01);
+          geys.pos.set([b.x*5,b.y*5,b.z*5],i*3); gVel.set([b.x*rand(1.5,2.5)+rand(-0.2,0.2),b.y*rand(1.5,2.5)+rand(-0.2,0.2),b.z*rand(1.5,2.5)+rand(-0.2,0.2)],i*3); }
+        geys.pos[i*3]+=gVel[i*3]*dt; geys.pos[i*3+1]+=gVel[i*3+1]*dt; geys.pos[i*3+2]+=gVel[i*3+2]*dt; }
+      geys.geo.attributes.position.needsUpdate=true;
+      attle.position.set(home.position.x+Math.cos(t*0.15)*9,home.position.y+Math.sin(t*0.15)*2,home.position.z+Math.sin(t*0.15)*9);
+      // twins: the sand column drains the dark twin into the orange one as the loop goes on
+      twins.rotation.z+=dt*0.04; ember.rotation.y+=dt*0.1; ash.rotation.y-=dt*0.1;
+      const flow=0.35+0.65*Math.sin(clamp(loop,0,1)*Math.PI), a=ash.position, b=ember.position;
+      for(let i=0;i<600;i++){ sU[i]+=dt*0.22; if(sU[i]>1) sU[i]-=1; const u=sU[i], w=Math.sin(u*Math.PI)*0.7*flow;
+        sand.pos[i*3]=a.x+(b.x-a.x)*u+Math.sin(i*1.7+t)*w; sand.pos[i*3+1]=Math.cos(i*2.3+t)*w; sand.pos[i*3+2]=Math.sin(i*3.1)*w; }
+      sand.geo.attributes.position.needsUpdate=true;
+      // ocean
+      ocean.userData.body.rotation.y+=dt*0.02; spouts.forEach((sp,i)=>{ sp.rotation.y+=dt*2; sp.scale.set(1,1+0.2*Math.sin(t*2+i)+0.3*p,1); });
+      // hollow world + volcanic moon raining lava onto it
+      disk.rotation.z=t*0.8; shell.rotation.y+=dt*0.03;
       chunks.forEach(c=>{ const u=c.userData; u.a+=dt*u.v; c.position.set(Math.cos(u.a)*u.r,u.y,Math.sin(u.a)*u.r); c.rotation.x+=dt; });
-      shell.rotation.y+=dt*0.03; thorny.rotation.y+=dt*0.02;
-      // quantum moon: jump only while out of view
-      const cam=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
-      cam.getWorldDirection(camDir); tmpV.copy(qMoon.position).sub(cam.getWorldPosition(new THREE.Vector3())).normalize();
+      lantern.position.set(hollow.position.x+Math.cos(t*0.2)*14,hollow.position.y+4,hollow.position.z+Math.sin(t*0.2)*14);
+      for(let i=0;i<160;i++){ lU[i]+=dt*0.25; if(lU[i]>1) lU[i]-=1; const u=lU[i];
+        tmpV.copy(lantern.position).lerp(hollow.position,u); tmpV.y+=Math.sin(u*Math.PI)*4;
+        lava.pos.set([tmpV.x+lOff[i*3]*1.5,tmpV.y+lOff[i*3+1]*1.5,tmpV.z+lOff[i*3+2]*1.5],i*3); }
+      lava.geo.attributes.position.needsUpdate=true;
+      thorny.rotation.y+=dt*0.02; lures.forEach((l,i)=>l.material.opacity=0.4+0.6*Math.abs(Math.sin(t*0.7+i*1.3)));
+      // comet on an ellipse, tail away from the sun
+      const ca=t*0.05; comet.position.set(SUNPOS.x+Math.cos(ca)*110,SUNPOS.y-10+Math.sin(ca*2)*8,SUNPOS.z+Math.sin(ca)*60+40);
+      tmpV.subVectors(comet.position,SUNPOS).normalize(); tail.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),tmpV);
+      // quantum moon
+      const camObj=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
+      camObj.getWorldDirection(camDir); camObj.getWorldPosition(camPos); tmpV.copy(qMoon.position).sub(camPos).normalize();
       const looking=camDir.dot(tmpV)>0.55;
       if(!looking&&qSeen){ let n=Math.floor(Math.random()*qSpots.length); if(n===qi) n=(n+1)%qSpots.length; placeQ(n); }
       qSeen=looking;
-      // campfire flicker + marshmallow roasting with your saber
+      // campfire
       flame.scale.set(0.5+0.08*Math.sin(t*13),0.8+0.15*Math.sin(t*9)+0.2*p,1); fireLight.intensity=1.3+0.4*Math.sin(t*11);
-      let near=false; for(const sb of [...sabers.filter(x=>x.active)]) if(segDist(firePos,sb.hilt,sb.tip)<0.3) near=true;
+      let near=false; for(const sb of sabers) if(sb.active&&segDist(firePos,sb.hilt,sb.tip)<0.3) near=true;
       if(near&&!toasted){ roast+=dt; mallowMat.color.setRGB(1-roast*0.12,0.96-roast*0.18,0.93-roast*0.25);
         if(roast>3){ toasted=true; popup('PERFECTLY TOASTED',new THREE.Vector3(1.2,1.6,-0.6),'#ffcf8a',0.25,2.5); chime([523,659,784]); } }
     },
     onEgg(k){ if(k==='bump'){ roast=0; toasted=false; mallowMat.color.set(0xfaf6ee); } }
   };
+  function cam(out){ (renderer.xr.isPresenting?renderer.xr.getCamera():camera).getWorldPosition(out); }
 }
 
 function buildFree(T){
@@ -1064,31 +1174,31 @@ function buildFree(T){
 }
 
 const THEMES=[
-  {id:'amp', short:'&', title:'&', artist:'Tally Hall',
+  {id:'amp', palette:['#e23a3a','#f7c548','#43a047','#2f7fe0','#b0b0b0'], short:'&', title:'&', artist:'Tally Hall',
    blurb:'Tunnels of ampersands in five tie colours. Cut a double with both sabers to say “and”. Do it five times…',
    L:0xe23a3a, R:0x2f7fe0, bg:0x2a0f16, build:buildAmp,
    demo:{bpm:132,root:220,prog:[0,7,9,5],scale:[0,4,7,12,9,7,4,2],wave:'triangle'}},
-  {id:'wrong', short:'Wrong', title:'Everything You Know Is Wrong', artist:'“Weird Al” Yankovic',
+  {id:'wrong', palette:['#ff3fb4','#7cff3f','#ffe14a','#59e1ff','#b04aff'], short:'Wrong', title:'Everything You Know Is Wrong', artist:'“Weird Al” Yankovic',
    blurb:'Backwards clocks, a ceiling that is also a floor, question marks everywhere. Something happens at 50 combo.',
    L:0xff3fb4, R:0x7cff3f, bg:0x1b0b33, build:buildWrong,
    demo:{bpm:150,root:196,prog:[0,5,7,0],scale:[0,4,7,4,5,9,7,2],wave:'square',polka:true}},
-  {id:'hardware', short:'Hardware', title:'Hardware Store', artist:'“Weird Al” Yankovic',
+  {id:'hardware', palette:['#ff6a00','#ffd400','#1f7fff','#e53935','#43a047'], short:'Hardware', title:'Hardware Store', artist:'“Weird Al” Yankovic',
    blurb:'Endless aisles, flickering lights and hammers in mid-air. Keep an eye out for golden clearance blocks.',
    L:0xff6a00, R:0x1f7fff, bg:0xc9d0d4, light:1.6, fogNear:14, build:buildHardware,
    demo:{bpm:124,root:174.6,prog:[0,5,7,5],scale:[0,2,4,7,9,7,4,2],wave:'sawtooth',metal:true}},
-  {id:'hail', short:'Hail Mary', title:'A Moment from Project Hail Mary', artist:'Project Hail Mary',
+  {id:'hail', palette:['#ffb02e','#34e0c8','#ff3b5c','#7fd8ff','#c8a2ff'], short:'Hail Mary', title:'A Moment from Project Hail Mary', artist:'Project Hail Mary',
    blurb:'Three acts: the dimming Sun with Earth and Venus, then Tau Ceti and Adrian, then 40 Eridani and Erid, with the Hail Mary spinning on its tethers nearby. Bump fists when it feels right.',
    L:0xffb02e, R:0x34e0c8, bg:0x000006, fog:null, build:buildHail,
    demo:{bpm:100,root:146.8,prog:[0,8,3,10],scale:[0,3,7,10,12,10,7,3],wave:'sine',pad:true}},
-  {id:'canada', title:'Blame Canada & South Park songs', short:'Protest', artist:'South Park',
+  {id:'canada', palette:['#d62828','#ffffff','#2b6cd8','#ffd54a','#3f8f3f'], title:'Blame Canada & South Park songs', short:'Protest', artist:'South Park',
    blurb:'A snowy paper-cutout mountain town and an angry crowd with signs, led by a firebrand on a crate. Hit 30 combo and see who they blame next.',
    L:0xd62828, R:0x2b6cd8, bg:0x9fd0f0, light:1.5, fogNear:30, build:buildCanada,
    demo:{bpm:116,root:233,prog:[0,5,7,0],scale:[0,4,7,12,7,4,2,0],wave:'square',polka:true}},
-  {id:'outer', short:'Outer Wilds', title:'Outer Wilds', artist:'Outer Wilds soundtrack',
+  {id:'outer', palette:['#ff8a2a','#3fb8ff','#ffd27a','#9fe870','#c48aff'], short:'Outer Wilds', title:'Outer Wilds', artist:'Outer Wilds soundtrack',
    blurb:'A tiny solar system: sandy twins trading sand, a stormy ocean world, a crumbling planet round a black hole, a thorny ice world and a moon that moves when you look away. The sun swells and goes supernova as the song ends. Hold a saber in the campfire.',
    L:0xff8a2a, R:0x3fb8ff, bg:0x02030a, fog:null, build:buildOuter,
    demo:{bpm:92,root:196,prog:[0,5,7,5],scale:[0,2,4,7,9,7,4,2],wave:'triangle',pad:true}},
-  {id:'free', short:'Free', title:'Free Play', artist:'any song you like',
+  {id:'free', palette:['#ff3060','#30a0ff','#ffe14a','#7dff9b','#c060ff'], short:'Free', title:'Free Play', artist:'any song you like',
    blurb:'A plain neon moon stage for any track you want to load.',
    L:0xff3060, R:0x30a0ff, bg:0x05050f, build:buildFree,
    demo:{bpm:128,root:207.7,prog:[0,5,3,7],scale:[0,3,5,7,10,7,5,3],wave:'square'}},
@@ -1096,7 +1206,7 @@ const THEMES=[
 THEMES.forEach(T=>{ T.buffer=null; T.fileName=null; T.demoBuf=null; T.maps={}; });
 
 /* ───────────── game state ───────────── */
-const G={anyColour:false,anyAngle:false,busy:false,source:null,songTitle:'',songSub:'',speed:10,travel:1.8,lead:2.5,wallsNext:0,walls:[],wallCool:0,bombs:0,state:'menu',theme:null,diff:'normal',comfort:false,nofail:true,mirror:false,rainbow:false,
+const G={vocal:0,anyColour:false,anyAngle:false,busy:false,source:null,songTitle:'',songSub:'',speed:10,travel:1.8,lead:2.5,wallsNext:0,walls:[],wallCool:0,bombs:0,state:'menu',theme:null,diff:'normal',comfort:false,nofail:true,mirror:false,rainbow:false,
   map:null,src:null,startAt:0,duration:0,next:0,active:[],score:0,combo:0,maxCombo:0,mult:1,multProg:0,
   good:0,bad:0,miss:0,total:0,health:0.5,failed:false,pulse:0,ampDoubles:0,flipped:false,lastDbl:null};
 const HIT_Z=-0.9, COLS=[-0.66,-0.22,0.22,0.66], ROWS=[0.85,1.25,1.65];
@@ -1110,7 +1220,7 @@ function handColor(h){ if(G.rainbow) return new THREE.Color().setHSL((performanc
 
 function applyTheme(T){
   if(curTheme===T) return; curTheme=T;
-  if(env){ scene.remove(env.group); disposeGroup(env.group); }
+  if(env){ env.dispose?.(); scene.remove(env.group); disposeGroup(env.group); }
   env=T.build(T); scene.add(env.group);
   scene.background=new THREE.Color(T.bg);
   scene.fog=(T.fog===null)?null:new THREE.Fog(T.bg,T.fogNear??18,75);
@@ -1118,7 +1228,7 @@ function applyTheme(T){
   laneMatL.color.setHex(T.L); laneMatR.color.setHex(T.R);
   noteMats[0].color.setHex(T.L); noteMats[0].emissive.setHex(T.L);
   noteMats[1].color.setHex(T.R); noteMats[1].emissive.setHex(T.R);
-  recolorSabers();
+  recolorSabers(); applyPalette(T);
 }
 
 /* ───────────── sabers ───────────── */
@@ -1470,7 +1580,7 @@ function cutNote(a,s){
   noteGroup.remove(a.obj);
   const col=n.gold?0xffd54a:handColor(n.hand);
   const cx=sp>0.01?s.vel.x/sp:0, cy=sp>0.01?s.vel.y/sp:-1;
-  spawnHalves(pos,col,cx,cy); burst(pos,col,good?26:10);
+  spawnHalves(pos,col,cx,cy); burst(pos,col,good?18:10); if(good) burst(pos,palColor(),12,2.5);
   sfxHit(good); s.gamepad?.hapticActuators?.[0]?.pulse?.(good?0.9:0.4,good?45:25);
   const before=G.score; addHit(good,G.anyAngle?s.vel.length():sp);
   if(good&&n.gold){ G.score+=(G.score-before)*4; popup('CLEARANCE! ×5',pos.clone().add(new THREE.Vector3(0,0.4,0)),'#ffd54a',0.3); chime([880,1175,1568]); }
@@ -1505,8 +1615,10 @@ renderer.setAnimationLoop(()=>{
   // pulse
   if(playing&&G.map){ G.pulse=st>0?(G.map.vis[Math.floor(st*G.map.fps)]||0):0; }
   else G.pulse=G.state==='paused'?G.pulse:0.15+0.15*Math.sin(t*3);
+  G.vocal=playing?updateVocal():0;
   if(env) env.update(dt,t,G.pulse,playing&&G.duration?clamp(st/G.duration,0,1):0);
   if(G.rainbow) recolorSabers();
+  updatePalette(dt,G.pulse);
 
   // sabers
   const live=[];
