@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stuff</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 70% 0%,#1b1f4a 0%,#05060d 60%);color:#eef1ff;font:16px/1.55 system-ui,sans-serif;padding:clamp(28px,6vw,72px) max(5vw,16px)}
+h1{font-size:clamp(36px,6vw,52px);line-height:1.05;margin:0 0 8px}
+p.sub{color:#9aa3c7;margin:0 0 32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px;max-width:1000px}
+a.card{display:block;text-decoration:none;color:inherit;background:rgba(255,255,255,.05);border:1px solid rgba(160,180,255,.18);border-radius:18px;padding:22px;transition:transform .15s,background .15s}
+a.card:hover,a.card:focus-visible{background:rgba(255,255,255,.1);transform:translateY(-2px);outline:none}
+a.card h2{margin:0 0 6px;font-size:22px}
+a.card p{margin:0;color:#9aa3c7;font-size:15px}
+.tag{display:inline-block;margin-top:12px;font-size:13px;color:#ffd36b}
+@media(prefers-reduced-motion:reduce){a.card{transition:none}}
+</style>
+</head>
+<body>
+<h1>Stuff</h1>
+<p class="sub">Games and toys. Open them in the Quest browser for VR.</p>
+<div class="grid">
+  <a class="card" href="ampersaber/"><h2>Ampersaber</h2><p>A WebXR rhythm game that plays BeatSaver maps, with custom stages.</p><span class="tag">VR</span></a>
+  <a class="card" href="stardust/"><h2>Stardust</h2><p>A mixed-reality particle toy. Sculpt glowing dust with your hands, and cup them together to make a black hole.</p><span class="tag">Mixed reality · hand tracking</span></a>
+</div>
+</body>
+</html>
