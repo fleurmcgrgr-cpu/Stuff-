@@ -79,6 +79,7 @@
       </select>
       <label class="tog"><input type="checkbox" id="comfort"> Comfort (less motion)</label>
       <label class="tog"><input type="checkbox" id="nofail" checked> No fail</label>
+      <label class="tog"><input type="checkbox" id="anyAngle"> Any angle</label>
       <button id="vrBtn" class="big" disabled>Checking VR…</button>
     </div>
   </header>
@@ -103,7 +104,7 @@
     </div>
     <div id="bsResults"><p class="muted">Search for a song to play a real hand-made map, with bombs and walls.</p></div>
   </section>
-  <h3 class="sect">Stages with your own audio files</h3>
+  <h3 class="sect">Stages: demo beats or your own audio files</h3>
   <div id="cards"></div>
   <div class="help">
     <b>BeatSaver:</b> search above and press a difficulty to download and play that map. Inside the Claude artifact, search is blocked. Download maps as .zip from beatsaver.com and press <b>Load map .zip…</b> (you can pick several at once). They show up under “Imported” in VR.<br>
@@ -690,7 +691,7 @@ const THEMES=[
 THEMES.forEach(T=>{ T.buffer=null; T.fileName=null; T.demoBuf=null; T.maps={}; });
 
 /* ───────────── game state ───────────── */
-const G={busy:false,source:null,songTitle:'',songSub:'',speed:10,travel:1.8,lead:2.5,wallsNext:0,walls:[],wallCool:0,bombs:0,state:'menu',theme:null,diff:'normal',comfort:false,nofail:true,mirror:false,rainbow:false,
+const G={anyAngle:false,busy:false,source:null,songTitle:'',songSub:'',speed:10,travel:1.8,lead:2.5,wallsNext:0,walls:[],wallCool:0,bombs:0,state:'menu',theme:null,diff:'normal',comfort:false,nofail:true,mirror:false,rainbow:false,
   map:null,src:null,startAt:0,duration:0,next:0,active:[],score:0,combo:0,maxCombo:0,mult:1,multProg:0,
   good:0,bad:0,miss:0,total:0,health:0.5,failed:false,pulse:0,ampDoubles:0,flipped:false,lastDbl:null};
 const HIT_Z=-0.9, COLS=[-0.66,-0.22,0.22,0.66], ROWS=[0.85,1.25,1.65];
@@ -765,12 +766,12 @@ addEventListener('pointermove',e=>{ mouse.x=e.clientX/innerWidth*2-1; mouse.y=-(
 
 /* ───────────── notes / fx ───────────── */
 const noteGroup=new THREE.Group(); scene.add(noteGroup);
-const cubeGeo=new THREE.BoxGeometry(0.4,0.4,0.4);
-const arrowShape=new THREE.Shape(); arrowShape.moveTo(-0.13,0.06); arrowShape.lineTo(0.13,0.06); arrowShape.lineTo(0,-0.1); arrowShape.closePath();
-const arrowGeo=new THREE.ShapeGeometry(arrowShape), dotGeo=new THREE.CircleGeometry(0.065,18);
-const halfGeo=new THREE.BoxGeometry(0.4,0.2,0.4);
+const cubeGeo=new THREE.BoxGeometry(0.3,0.3,0.3);
+const arrowShape=new THREE.Shape(); arrowShape.moveTo(-0.1,0.045); arrowShape.lineTo(0.1,0.045); arrowShape.lineTo(0,-0.075); arrowShape.closePath();
+const arrowGeo=new THREE.ShapeGeometry(arrowShape), dotGeo=new THREE.CircleGeometry(0.05,18);
+const halfGeo=new THREE.BoxGeometry(0.3,0.15,0.3);
 
-const bombGeo=new THREE.IcosahedronGeometry(0.17,0), bombMat=new THREE.MeshStandardMaterial({color:0x222226,emissive:0x550010,emissiveIntensity:0.6,flatShading:true,metalness:0.6,roughness:0.4});
+const bombGeo=new THREE.IcosahedronGeometry(0.13,0), bombMat=new THREE.MeshStandardMaterial({color:0x222226,emissive:0x550010,emissiveIntensity:0.6,flatShading:true,metalness:0.6,roughness:0.4});
 const spikeGeo=new THREE.ConeGeometry(0.04,0.12,5);
 const wallGeo=new THREE.BoxGeometry(1,1,1);
 const activeWalls=[];
@@ -785,10 +786,10 @@ function spawnWall(w){
 function spawnNote(n){
   const g=new THREE.Group();
   if(n.bomb){ const b=new THREE.Mesh(bombGeo,bombMat); g.add(b);
-    for(const v of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){ const sp=new THREE.Mesh(spikeGeo,bombMat); sp.position.set(v[0]*0.17,v[1]*0.17,v[2]*0.17); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(...v)); g.add(sp); }
+    for(const v of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){ const sp=new THREE.Mesh(spikeGeo,bombMat); sp.position.set(v[0]*0.13,v[1]*0.13,v[2]*0.13); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(...v)); g.add(sp); }
     g.position.set(COLS[n.col],ROWS[n.row],-40); g.scale.setScalar(0.01); noteGroup.add(g); G.active.push({n,obj:g,done:false}); return; }
   g.add(new THREE.Mesh(cubeGeo,n.gold?goldMat:noteMats[n.hand]));
-  const a=new THREE.Mesh(n.dir===8?dotGeo:arrowGeo,arrowMat); a.position.z=0.201; g.add(a);
+  const a=new THREE.Mesh(n.dir===8?dotGeo:arrowGeo,arrowMat); a.position.z=0.151; g.add(a);
   if(n.dir!==8){ const d=DIRS[n.dir]; g.rotation.z=Math.atan2(d[1],d[0])+Math.PI/2; }
   g.position.set(COLS[n.col],ROWS[n.row],-40); g.scale.setScalar(0.01);
   noteGroup.add(g);
@@ -800,7 +801,7 @@ function spawnHalves(pos,color,cx,cy){
   const nx=-cy, ny=cx; // normal to the cut
   for(const sgn of [-1,1]){
     const m=new THREE.Mesh(halfGeo,new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:0.4,transparent:true}));
-    m.position.copy(pos).add(new THREE.Vector3(nx*0.1*sgn,ny*0.1*sgn,0));
+    m.position.copy(pos).add(new THREE.Vector3(nx*0.075*sgn,ny*0.075*sgn,0));
     m.rotation.z=Math.atan2(ny,nx)-Math.PI/2;
     m.userData={v:new THREE.Vector3(nx*1.6*sgn+cx*1.5,ny*1.6*sgn+cy*1.5,2.5),r:new THREE.Vector3(rand(-6,6),rand(-6,6),rand(-6,6)),life:0.7};
     scene.add(m); debris.push(m);
@@ -843,7 +844,7 @@ function drawHUD(){
   let x=hudL.ctx; x.clearRect(0,0,512,256);
   x.fillStyle='#000000aa'; x.beginPath(); x.roundRect(4,4,504,248,26); x.fill();
   x.fillStyle='#fff'; x.textAlign='left'; x.font='700 26px system-ui'; x.fillText(G.songTitle.length>30?G.songTitle.slice(0,29)+'…':G.songTitle,28,48);
-  x.fillStyle='#bbb'; x.font='20px system-ui'; const sub=G.songSub+(G.mirror?' · mirror':''); x.fillText(sub.length>42?sub.slice(0,41)+'…':sub,28,80);
+  x.fillStyle='#bbb'; x.font='20px system-ui'; const sub=G.songSub+(G.mirror?' · mirror':'')+(G.anyAngle?' · any angle':''); x.fillText(sub.length>42?sub.slice(0,41)+'…':sub,28,80);
   x.fillStyle='#fff'; x.font='900 64px system-ui'; x.fillText(G.score.toLocaleString(),28,160);
   const prog=G.duration?clamp(songTime()/G.duration,0,1):0;
   x.fillStyle='#ffffff30'; x.fillRect(28,195,456,14); x.fillStyle=hex(T.R); x.fillRect(28,195,456*prog,14);
@@ -880,11 +881,14 @@ function drawPanel(mode=panelMode){
     x.fillText(label,sub?bx+34:bx+bw/2,sub?by+bh/2-4:by+bh/2+11);
     if(sub){ x.fillStyle='#b9b0c4'; x.font='24px system-ui'; x.fillText(sub,bx+34,by+bh/2+28); } };
   if(mode==='menu'){
-    THEMES.forEach((T,i)=>btn(60,108+i*88,904,78,T.title,`${T.artist} · ${T.buffer?'your song: '+T.fileName:'demo beat'}`,()=>startSong(T),hex(T.L)));
-    btn(60,552,904,72,'BeatSaver maps  ▸',null,()=>{ if(BSV.imported.length){ BSV.results=BSV.imported.slice(); BSV.msg=''; } else if(!BSV.results.length) vrSearch('', 'Rating'); showPanel('bs'); },'#ffffff');
-    btn(60,640,290,80,`Difficulty: ${G.diff}`,null,()=>{ const k=Object.keys(DIFFS); G.diff=k[(k.indexOf(G.diff)+1)%k.length]; $('#diff').value=G.diff; drawPanel(); });
-    btn(367,640,290,80,`Comfort: ${G.comfort?'on':'off'}`,null,()=>{ G.comfort=!G.comfort; $('#comfort').checked=G.comfort; drawPanel(); });
-    btn(674,640,290,80,'Exit VR',null,()=>renderer.xr.getSession()?.end());
+    x.fillStyle='#b9b0c4'; x.font='26px system-ui'; x.textAlign='center'; x.fillText('Stages (demo beat, or the song you loaded on the menu)',512,120);
+    THEMES.forEach((T,i)=>btn(60,140+i*88,904,78,T.title,`${T.artist} · ${T.buffer?'your song: '+T.fileName:'demo beat'}`,()=>startSong(T),hex(T.L)));
+    const bw=172, bx=i=>40+i*(bw+14);
+    btn(bx(0),630,bw,80,G.diff[0].toUpperCase()+G.diff.slice(1),null,()=>{ const k=Object.keys(DIFFS); G.diff=k[(k.indexOf(G.diff)+1)%k.length]; $('#diff').value=G.diff; drawPanel(); });
+    btn(bx(1),630,bw,80,`Comfort ${G.comfort?'on':'off'}`,null,()=>{ G.comfort=!G.comfort; $('#comfort').checked=G.comfort; drawPanel(); });
+    btn(bx(2),630,bw,80,`Any angle ${G.anyAngle?'on':'off'}`,null,()=>{ G.anyAngle=!G.anyAngle; $('#anyAngle').checked=G.anyAngle; drawPanel(); });
+    btn(bx(3),630,bw,80,'◂ Back',null,()=>showPanel('bs'));
+    btn(bx(4),630,bw,80,'Exit VR',null,()=>renderer.xr.getSession()?.end());
   } else if(mode==='paused'){
     x.fillStyle='#fff'; x.font='800 48px system-ui'; x.textAlign='center'; x.fillText('Paused',512,220);
     btn(212,300,600,90,'Resume',null,resume); btn(212,410,600,90,'Restart',null,()=>{ stopSong(); startSong(G.theme,G.source); }); btn(212,520,600,90,'Quit to menu',null,quitToMenu);
@@ -895,7 +899,7 @@ function drawPanel(mode=panelMode){
     x.fillStyle='#fff'; x.font='600 30px system-ui';
     x.fillText(`Score ${G.score.toLocaleString()}   ·   Accuracy ${r.acc}%   ·   Max combo ${G.maxCombo}`,512,360);
     x.fillStyle='#b9b0c4'; x.fillText(`${G.good} good · ${G.bad} bad cuts · ${G.miss} missed`,512,405);
-    btn(110,480,380,100,'Play again',null,()=>startSong(G.theme,G.source)); btn(534,480,380,100,'Stage select',null,quitToMenu);
+    btn(110,480,380,100,'Play again',null,()=>startSong(G.theme,G.source)); btn(534,480,380,100,'Song list',null,quitToMenu);
   } else if(mode==='loading'){
     x.fillStyle='#fff'; x.font='700 40px system-ui'; x.textAlign='center'; x.fillText(BSV.msg||'Loading…',512,380);
   } else if(mode==='bs'){
@@ -910,8 +914,8 @@ function drawPanel(mode=panelMode){
     btn(40,620,200,90,'◂ Prev',null,()=>{ if(BSV.page>0) vrSearch(BSV.query,BSV.sort,BSV.page-1); });
     btn(256,620,200,90,'Next ▸',null,()=>vrSearch(BSV.query,BSV.sort,BSV.page+1));
     const stName=BSV.stage==='auto'?'Auto':(THEMES.find(T=>T.id===BSV.stage)?.title||'').slice(0,10);
-    btn(472,620,300,90,'Stage: '+stName,null,()=>{ const ids=['auto',...THEMES.map(T=>T.id)]; BSV.stage=ids[(ids.indexOf(BSV.stage)+1)%ids.length]; $('#bsStage').value=BSV.stage; drawPanel(); });
-    btn(788,620,196,90,'Back',null,()=>showPanel('menu'));
+    btn(472,620,300,90,(G.anyAngle?'∠ ':'')+'Stage: '+stName,null,()=>{ const ids=['auto',...THEMES.map(T=>T.id)]; BSV.stage=ids[(ids.indexOf(BSV.stage)+1)%ids.length]; $('#bsStage').value=BSV.stage; drawPanel(); });
+    btn(788,620,196,90,'More ▸',null,()=>showPanel('menu'));
   } else if(mode==='bsdiff'){
     const doc=BSV.sel, m=doc.metadata||{};
     x.textAlign='center'; x.fillStyle='#fff'; x.font='700 36px system-ui'; x.fillText((m.songName||doc.name).slice(0,44),512,160);
@@ -920,6 +924,11 @@ function drawPanel(mode=panelMode){
     btn(262,650,500,70,'Back',null,()=>showPanel('bs'));
   }
   panel.tex.needsUpdate=true;
+}
+function vrHome(){
+  if(BSV.results.length){ BSV.msg=''; showPanel('bs'); }
+  else if(BSV.imported.length){ BSV.results=BSV.imported.slice(); BSV.msg=''; showPanel('bs'); }
+  else { showPanel('bs'); vrSearch('','Rating'); }
 }
 async function vrSearch(q,sort,page=0){
   BSV.query=q; BSV.sort=sort; BSV.page=page; BSV.msg='Searching…'; drawPanel('bs');
@@ -992,7 +1001,7 @@ async function startSong(T,src=null){
     if(env?.onEgg&&T.id==='wrong') env.onEgg('unflip');
   }catch(err){
     G.state=renderer.xr.isPresenting?'vrmenu':'menu'; toast('Could not start: '+err.message,5000);
-    if(renderer.xr.isPresenting) showPanel('menu'); else showDomMenu();
+    if(renderer.xr.isPresenting) showPanel('bs'); else showDomMenu();
   } finally { G.busy=false; }
 }
 function finish(){
@@ -1001,7 +1010,7 @@ function finish(){
 }
 async function pause(){ if(G.state!=='playing') return; G.state='paused'; await actx.suspend(); if(renderer.xr.isPresenting) showPanel('paused'); else showDomPause(); }
 async function resume(){ if(G.state!=='paused') return; hideDom(); panel.mesh.visible=false; await actx.resume(); G.state='playing'; }
-function quitToMenu(){ stopSong(); G.state=renderer.xr.isPresenting?'vrmenu':'menu'; if(renderer.xr.isPresenting){ showPanel('menu'); } else showDomMenu(); }
+function quitToMenu(){ stopSong(); G.state=renderer.xr.isPresenting?'vrmenu':'menu'; if(renderer.xr.isPresenting){ showPanel('bs'); } else showDomMenu(); }
 
 /* ───────────── scoring ───────────── */
 function addHit(good,speed){
@@ -1028,8 +1037,8 @@ function cutNote(a,s){
     s.gamepad?.hapticActuators?.[0]?.pulse?.(1,150); popup('BOMB!',pos,'#ff5040',0.3,0.8); breakCombo(); return; }
   const sp=Math.hypot(s.vel.x,s.vel.y);
   const right=s.hand<0||s.hand===n.hand;
-  let good=right&&sp>0.6;
-  if(good&&n.dir!==8){ const d=DIRS[n.dir]; good=(s.vel.x*d[0]+s.vel.y*d[1])/sp>0.35; }
+  let good=right&&sp>(G.anyAngle?0.3:0.6);
+  if(good&&n.dir!==8&&!G.anyAngle){ const d=DIRS[n.dir]; good=(s.vel.x*d[0]+s.vel.y*d[1])/sp>0.35; }
   noteGroup.remove(a.obj);
   const col=n.gold?0xffd54a:handColor(n.hand);
   const cx=sp>0.01?s.vel.x/sp:0, cy=sp>0.01?s.vel.y/sp:-1;
@@ -1138,7 +1147,7 @@ renderer.setAnimationLoop(()=>{
       if(c.z<-2.6) continue;
       for(const s of live){
         mA.lerpVectors(s.pHilt,s.hilt,0.5); mB.lerpVectors(s.pTip,s.tip,0.5);
-        if(segDist(c,s.hilt,s.tip)<0.3||segDist(c,mA,mB)<0.3){ cutNote(a,s); break; }
+        if(segDist(c,s.hilt,s.tip)<0.26||segDist(c,mA,mB)<0.26){ cutNote(a,s); break; }
       }
     }
     G.active=G.active.filter(a=>!a.done);
@@ -1175,7 +1184,7 @@ function showDomResults(){
     <div class="rank">${r.rank}</div>
     <table><tr><td>Score</td><td>${G.score.toLocaleString()}</td></tr><tr><td>Accuracy</td><td>${r.acc}%</td></tr>
     <tr><td>Max combo</td><td>${G.maxCombo}</td></tr><tr><td>Good cuts</td><td>${G.good}</td></tr><tr><td>Bad cuts</td><td>${G.bad}</td></tr><tr><td>Missed</td><td>${G.miss}</td></tr></table>
-    <div class="row"><button class="big" id="rAgain">Play again</button><button id="rMenu">Stage select</button></div>`;
+    <div class="row"><button class="big" id="rAgain">Play again</button><button id="rMenu">Song list</button></div>`;
   $('#results').classList.remove('hidden');
   $('#rAgain').onclick=()=>startSong(G.theme,G.source); $('#rMenu').onclick=quitToMenu;
 }
@@ -1239,6 +1248,7 @@ $('#bsKeyGo').onclick=async()=>{ const k=$('#bsKey').value.trim().replace(/^!bsr
   try{ const doc=await bsById(k); BSV.results=[doc]; renderBsResults([doc]); }catch(e){ toast(e.message+'. BeatSaver needs the https version of the game',5000); } };
 $('#comfort').onchange=e=>{ G.comfort=e.target.checked; };
 $('#nofail').onchange=e=>{ G.nofail=e.target.checked; };
+$('#anyAngle').onchange=e=>{ G.anyAngle=e.target.checked; };
 
 // Easter egg: click the logo 7 times for Mirror Mode
 let logoClicks=0, logoTimer;
@@ -1269,7 +1279,7 @@ async function initVR(){
       renderer.xr.setFoveation?.(1);
       hideDom(); G.state='vrmenu'; sabers.forEach(s=>s.fresh=true);
       if(!curTheme) applyTheme(THEMES[0]);
-      showPanel('menu');
+      vrHome();
       session.addEventListener('end',()=>{ stopSong(); panel.mesh.visible=false; G.state='menu'; showDomMenu(); });
     }catch(err){ toast('Could not start VR: '+err.message,4000); }
   };
@@ -1277,6 +1287,7 @@ async function initVR(){
 initVR();
 applyTheme(THEMES[0]);
 renderCards();
+domSearch('','Rating');
 </script>
 </body>
 </html>
