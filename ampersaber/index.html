@@ -90,6 +90,7 @@
       <button id="bsGo">Search</button>
       <input id="bsKey" placeholder="Map code (e.g. 1a2b3)" size="14">
       <button id="bsKeyGo">Load code</button>
+      <button class="file">Load map .zip…<input type="file" id="bsZip" accept=".zip,application/zip" multiple></button>
       <label class="tog">Stage <select id="bsStage" style="padding:4px 6px"></select></label>
     </div>
     <div class="quick">
@@ -105,7 +106,7 @@
   <h3 class="sect">Stages with your own audio files</h3>
   <div id="cards"></div>
   <div class="help">
-    <b>BeatSaver:</b> search above and press a difficulty to download and play that map. It needs the game opened from an https:// web address. The Claude preview and downloaded files block outside connections.<br>
+    <b>BeatSaver:</b> search above and press a difficulty to download and play that map. Inside the Claude artifact, search is blocked. Download maps as .zip from beatsaver.com and press <b>Load map .zip…</b> (you can pick several at once). They show up under “Imported” in VR.<br>
     <b>Your own songs:</b> load each song's audio file (MP3/OGG/WAV/M4A) on its card. The game listens to the track and builds a beat map from it. No file? Every stage has a built-in demo beat.
     Red/left blocks get your left saber and blue/right blocks get your right one. Cut in the arrow's direction; dots can be cut any way.<br>
     <b>VR (Quest browser):</b> load your songs here first, then press <b>Enter VR</b>, point and pull the trigger to pick a stage. Press <b>A/B/X/Y</b> to pause.<br>
@@ -295,7 +296,7 @@ function analyzeSong(buf, diffKey, mirror, seedStr, themeId){
 
 /* ───────────── BeatSaver ───────────── */
 const BS_API='https://api.beatsaver.com';
-const BSV={results:[],page:0,query:'',sort:'Rating',stage:'auto',sel:null,msg:''};
+const BSV={imported:[],results:[],page:0,query:'',sort:'Rating',stage:'auto',sel:null,msg:''};
 const bsCache=new Map();
 async function bsSearch(q,sort='Relevance',page=0){
   const url=`${BS_API}/search/text/${page}?sortOrder=${encodeURIComponent(sort)}`+(q?`&q=${encodeURIComponent(q)}`:'');
@@ -319,11 +320,13 @@ function zipFile(files,name){ if(!name) return null; if(files[name]) return file
 function parseInfo(info){
   if(info._difficultyBeatmapSets){
     const sets=info._difficultyBeatmapSets, std=sets.find(x=>x._beatmapCharacteristicName==='Standard')||sets[0];
-    return {song:info._songFilename,bpm:info._beatsPerMinute,
+    return {song:info._songFilename,bpm:info._beatsPerMinute,cover:info._coverImageFilename,
+      meta:{songName:info._songName,songSubName:info._songSubName,songAuthorName:info._songAuthorName,levelAuthorName:info._levelAuthorName,bpm:info._beatsPerMinute},
       diffs:(std?._difficultyBeatmaps||[]).map(d=>({name:d._difficulty,file:d._beatmapFilename,njs:d._noteJumpMovementSpeed}))};
   }
   const all=info.difficultyBeatmaps||[], std=all.filter(d=>d.characteristic==='Standard');
-  return {song:info.audio?.songFilename,bpm:info.audio?.bpm,
+  return {song:info.audio?.songFilename,bpm:info.audio?.bpm,cover:info.coverImageFilename,
+    meta:{songName:info.song?.title,songSubName:info.song?.subTitle,songAuthorName:info.song?.author,levelAuthorName:(all[0]?.beatmapAuthors?.mappers||[]).join(', '),bpm:info.audio?.bpm},
     diffs:(std.length?std:all).map(d=>({name:d.difficulty,file:d.beatmapDataFilename,njs:d.noteJumpMovementSpeed}))};
 }
 const BS_CUT=[1,0,2,3,6,7,4,5,8]; // Beat Saber cut direction -> ours
@@ -370,6 +373,20 @@ function buildBSMap(src,mirror,themeId){
   if(mirror){ for(const n of notes){ n.col=3-n.col; if(!n.bomb){ n.hand=1-n.hand; n.dir=MIRROR[n.dir]; } } for(const w of walls) w.x=4-w.x-w.w; }
   if(!src.vis){ const a=analyzeSong(src.buf,'easy',false,'v','free'); src.vis=a.vis; src.fps=a.fps; }
   return {notes,walls,vis:src.vis,fps:src.fps};
+}
+async function importZip(file){
+  const files=unzipSync(new Uint8Array(await file.arrayBuffer()));
+  const infoRaw=zipFile(files,'Info.dat'); if(!infoRaw) throw new Error('That zip has no Info.dat, so it isn\'t a Beat Saber map');
+  const info=parseInfo(JSON.parse(strFromU8(infoRaw)));
+  const audio=zipFile(files,info.song); if(!audio) throw new Error('Map has no song file');
+  const buf=await actx.decodeAudioData(audio.slice().buffer);
+  let coverURL=''; const cov=zipFile(files,info.cover); if(cov) coverURL=URL.createObjectURL(new Blob([cov]));
+  const m=info.meta; const id='zip-'+file.name;
+  const doc={id,name:m.songName||file.name,metadata:{...m,duration:buf.duration},stats:{score:0},
+    versions:[{coverURL,diffs:info.diffs.map(d=>({characteristic:'Standard',difficulty:d.name}))}]};
+  bsCache.set(id,{doc,files,info,buf});
+  BSV.imported=[doc,...BSV.imported.filter(d=>d.id!==id)];
+  return doc;
 }
 async function playBS(doc,diffName){
   if(G.busy) return;
@@ -864,7 +881,7 @@ function drawPanel(mode=panelMode){
     if(sub){ x.fillStyle='#b9b0c4'; x.font='24px system-ui'; x.fillText(sub,bx+34,by+bh/2+28); } };
   if(mode==='menu'){
     THEMES.forEach((T,i)=>btn(60,108+i*88,904,78,T.title,`${T.artist} · ${T.buffer?'your song: '+T.fileName:'demo beat'}`,()=>startSong(T),hex(T.L)));
-    btn(60,552,904,72,'BeatSaver maps  ▸',null,()=>{ if(!BSV.results.length) vrSearch('', 'Rating'); showPanel('bs'); },'#ffffff');
+    btn(60,552,904,72,'BeatSaver maps  ▸',null,()=>{ if(BSV.imported.length){ BSV.results=BSV.imported.slice(); BSV.msg=''; } else if(!BSV.results.length) vrSearch('', 'Rating'); showPanel('bs'); },'#ffffff');
     btn(60,640,290,80,`Difficulty: ${G.diff}`,null,()=>{ const k=Object.keys(DIFFS); G.diff=k[(k.indexOf(G.diff)+1)%k.length]; $('#diff').value=G.diff; drawPanel(); });
     btn(367,640,290,80,`Comfort: ${G.comfort?'on':'off'}`,null,()=>{ G.comfort=!G.comfort; $('#comfort').checked=G.comfort; drawPanel(); });
     btn(674,640,290,80,'Exit VR',null,()=>renderer.xr.getSession()?.end());
@@ -883,7 +900,8 @@ function drawPanel(mode=panelMode){
     x.fillStyle='#fff'; x.font='700 40px system-ui'; x.textAlign='center'; x.fillText(BSV.msg||'Loading…',512,380);
   } else if(mode==='bs'){
     const presets=[['Tally Hall','Tally Hall','Relevance'],['Wrong','Everything You Know Is Wrong','Relevance'],['Hardware','Hardware Store Weird Al','Relevance'],['Hail Mary','Project Hail Mary','Relevance'],['Top rated','','Rating']];
-    presets.forEach((p,i)=>btn(40+i*190,104,176,58,p[0],null,()=>vrSearch(p[1],p[2])));
+    presets.forEach((p,i)=>btn(40+i*160,104,150,58,p[0],null,()=>vrSearch(p[1],p[2])));
+    btn(840,104,150,58,'Imported',null,()=>{ BSV.results=BSV.imported.slice(); BSV.msg=BSV.results.length?'':'No zips imported yet (use Load map .zip on the menu)'; drawPanel('bs'); });
     if(BSV.msg){ x.fillStyle='#ffb0b0'; x.font='24px system-ui'; x.textAlign='center'; x.fillText(BSV.msg.slice(0,70),512,200); }
     BSV.results.slice(0,6).forEach((doc,i)=>{ const m=doc.metadata||{}, sc=Math.round((doc.stats?.score||0)*100);
       const name=(m.songName||doc.name||'').slice(0,46);
@@ -906,7 +924,7 @@ function drawPanel(mode=panelMode){
 async function vrSearch(q,sort,page=0){
   BSV.query=q; BSV.sort=sort; BSV.page=page; BSV.msg='Searching…'; drawPanel('bs');
   try{ BSV.results=await bsSearch(q,sort,page); BSV.msg=BSV.results.length?'':'No maps found'; }
-  catch(e){ BSV.results=[]; BSV.msg="Couldn't reach BeatSaver"; }
+  catch(e){ BSV.results=BSV.imported.slice(); BSV.msg="Can't reach BeatSaver here. Showing imported zips"; }
   if(panelMode==='bs') drawPanel('bs');
 }
 function showPanel(mode){ panel.mesh.visible=renderer.xr.isPresenting; drawPanel(mode); }
@@ -1194,20 +1212,25 @@ function renderBsResults(docs){
   for(const doc of docs){
     const m=doc.metadata||{}, v=doc.versions[0], sc=Math.round((doc.stats?.score||0)*100);
     const el=document.createElement('div'); el.className='bsm';
-    const img=document.createElement('img'); img.loading='lazy'; img.alt=''; if(/^https:\/\//.test(v.coverURL||'')) img.src=v.coverURL;
+    const img=document.createElement('img'); img.loading='lazy'; img.alt=''; if(/^(https:\/\/|blob:)/.test(v.coverURL||'')) img.src=v.coverURL;
     const body=document.createElement('div');
     const t=document.createElement('div'); t.className='t'; t.textContent=(m.songName||doc.name)+(m.songSubName?' '+m.songSubName:'');
     const meta=document.createElement('div'); meta.className='m';
-    meta.textContent=`${m.songAuthorName||'?'} · mapped by ${m.levelAuthorName||'?'} · ${sc}% · ${fmtTime(m.duration||0)} · ${Math.round(m.bpm||0)} BPM · code ${doc.id}`;
+    meta.textContent=`${m.songAuthorName||'?'} · mapped by ${m.levelAuthorName||'?'} · `+(doc.id.startsWith('zip-')?'imported zip':`${sc}% · code ${doc.id}`)+` · ${fmtTime(m.duration||0)} · ${Math.round(m.bpm||0)} BPM`;
     const dd=document.createElement('div'); dd.className='d';
     for(const d of stdDiffs(doc)){ const b=document.createElement('button'); b.textContent=diffLabel(d); b.onclick=()=>playBS(doc,d); dd.appendChild(b); }
     body.append(t,meta,dd); el.append(img,body); wrap.appendChild(el);
   }
 }
+$('#bsZip').onchange=async e=>{
+  for(const f of e.target.files){ try{ toast('Importing '+f.name+'…',5000); await importZip(f); }catch(err){ toast(f.name+': '+err.message,5000); } }
+  if(BSV.imported.length){ BSV.results=BSV.imported.slice(); renderBsResults(BSV.results); toast('Map(s) imported. Pick a difficulty to play'); }
+  e.target.value='';
+};
 async function domSearch(q,sort){
   $('#bsResults').innerHTML='<p class="muted">Searching BeatSaver…</p>';
   try{ const docs=await bsSearch(q,sort,0); BSV.results=docs; BSV.query=q; BSV.sort=sort; BSV.page=0; renderBsResults(docs); }
-  catch(e){ $('#bsResults').innerHTML='<p class="muted">Couldn’t reach BeatSaver. '+(location.protocol==='https:'?'Check your connection. If this is the Claude preview, it blocks outside sites, so open the hosted https version instead.':'This page was opened as a local file, so open the game from an https:// address instead.')+'</p>'; }
+  catch(e){ $('#bsResults').innerHTML='<p class="muted">Couldn’t reach BeatSaver from here. The Claude artifact blocks outside sites. You can still download a map\'s .zip from beatsaver.com (the download button on its page) and use <b>Load map .zip…</b>, or use the GitHub-hosted version, where search works.</p>'; }
 }
 $('#bsGo').onclick=()=>domSearch($('#bsQ').value.trim(),$('#bsSort').value);
 $('#bsQ').onkeydown=e=>{ if(e.key==='Enter') $('#bsGo').click(); };
