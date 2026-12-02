@@ -80,6 +80,7 @@
       <label class="tog"><input type="checkbox" id="comfort"> Comfort (less motion)</label>
       <label class="tog"><input type="checkbox" id="nofail" checked> No fail</label>
       <label class="tog"><input type="checkbox" id="anyAngle"> Any angle</label>
+      <label class="tog"><input type="checkbox" id="anyColour"> Any colour</label>
       <button id="vrBtn" class="big" disabled>Checking VR…</button>
     </div>
   </header>
@@ -100,6 +101,7 @@
       <button data-q="Hardware Store Weird Al">Hardware Store</button>
       <button data-q="Project Hail Mary">Project Hail Mary</button>
       <button data-q="Blame Canada">Blame Canada</button>
+      <button data-q="Outer Wilds">Outer Wilds</button>
       <button data-q="South Park">South Park</button>
       <button data-q="" data-sort="Rating">Top rated</button>
       <button data-q="" data-sort="Curated">Curated</button>
@@ -328,6 +330,7 @@ function pickStage(doc){
   if(txt.includes('everything you know is wrong')) return byId('wrong');
   if(txt.includes('hardware store')) return byId('hardware');
   if(txt.includes('hail mary')) return byId('hail');
+  if(/outer wilds|prahlow|timber hearth|end times|travelers|22 minutes|echoes of the eye/.test(txt)) return byId('outer');
   if(/blame canada|south park|trey parker|broflovski|cartman|shaiman|uncle fuck|kyle'?s mom|mountain town|chef aid|scuzzlebutt/.test(txt)) return byId('canada');
   if(txt.includes('tally hall')||(m.songName||'').trim()==='&') return byId('amp');
   return byId('free');
@@ -940,6 +943,113 @@ function buildCanada(T){
   };
 }
 
+
+/* ───── Outer Wilds-inspired stage: a tiny solar system on a 22-minute loop ───── */
+function buildOuter(T){
+  const g=new THREE.Group();
+  g.add(starField(2600,195,2));
+  const sun=makeStar(10,0xfff2c4,0xff9a30,'#ffd890'); sun.group.position.set(0,16,-170); g.add(sun.group);
+  const sunLight=new THREE.DirectionalLight(0xfff0d8,1.5); sunLight.position.copy(sun.group.position); g.add(sunLight);
+  const W=384,H=192, N=s=>makeNoise3(s);
+  // forest home world with a little campfire glow
+  const nH=N(41), nH2=N(42);
+  const homeTex=sphereTexture('ow-home',W,H,(x,y,z,lat)=>{ const n=fbm(nH,x*2,y*2,z*2), d=fbm(nH2,x*6,y*6,z*6);
+    if(Math.abs(lat)>1.25) return [230,236,240,255]; if(n<0.45) return mixc([40,96,150],[20,60,110],clamp((0.45-n)*6,0,1));
+    return mixc(mixc([46,92,48],[70,120,60],d),[120,100,70],clamp((n-0.6)*4,0,1)); });
+  const home=makePlanet(5,homeTex,0x9fd6ff,{pw:2.4,it:1.1}); home.position.set(-26,2,-70); g.add(home);
+  // sandy twins pouring sand between them
+  const nS=N(43);
+  const sandA=sphereTexture('ow-sandA',W,H,(x,y,z)=>{ const n=fbm(nS,x*2.5,y*6,z*2.5); return mixc([214,170,110],[168,110,62],n); });
+  const sandB=sphereTexture('ow-sandB',W,H,(x,y,z)=>{ const n=fbm(nS,x*3+4,y*3,z*3); return mixc([120,96,80],[176,140,104],n); });
+  const twins=new THREE.Group(); twins.position.set(30,10,-110); g.add(twins);
+  const tA=makePlanet(4,sandA,0xffd2a0,{pw:2,it:0.9}); tA.position.x=-5.5; twins.add(tA);
+  const tB=makePlanet(3.6,sandB,0xffc890,{pw:2,it:0.7}); tB.position.x=5.5; twins.add(tB);
+  const SC=500, sPos=new Float32Array(SC*3), sU=new Float32Array(SC); for(let i=0;i<SC;i++) sU[i]=Math.random();
+  const sGeo=new THREE.BufferGeometry(); sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));
+  const sandCol=new THREE.Points(sGeo,new THREE.PointsMaterial({color:0xe0b070,size:0.35,transparent:true,opacity:0.8,fog:false})); sandCol.frustumCulled=false; twins.add(sandCol);
+  // stormy ocean giant with waterspouts
+  const nO=N(44);
+  const oceanTex=sphereTexture('ow-ocean',512,256,(x,y,z)=>{ const sw=fbm(nO,x*3,y*3,z*3); const n=fbm(nO,x*1.5+sw*2,y*4+sw,z*1.5); return mixc([24,110,96],[96,190,170],n); });
+  const ocean=makePlanet(11,oceanTex,0x7ff0d0,{pw:2.2,it:1.4}); ocean.position.set(-60,-6,-130); g.add(ocean);
+  const spoutMat=new THREE.MeshStandardMaterial({color:0xcfeee6,transparent:true,opacity:0.6});
+  const spouts=[]; for(let i=0;i<5;i++){ const sp=new THREE.Mesh(new THREE.ConeGeometry(1,6,10,1,true),spoutMat); const a=i/5*Math.PI*2;
+    const dir=new THREE.Vector3(Math.cos(a)*0.7,Math.sin(a)*0.5+0.3,0.5).normalize(); sp.position.copy(dir.clone().multiplyScalar(13)); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),dir); ocean.add(sp); spouts.push(sp); }
+  // a crumbling hollow world around a black hole
+  const nB=N(45);
+  const hollowTex=sphereTexture('ow-hollow',W,H,(x,y,z)=>{ const n=fbm(nB,x*4,y*4,z*4,6); const c=60+n*110; return [c*0.9,c*0.85,c*1.05,255]; });
+  const hollow=new THREE.Group(); hollow.position.set(46,-10,-90); g.add(hollow);
+  const shell=new THREE.Mesh(new THREE.SphereGeometry(5,40,20,0,Math.PI*2,0.0,Math.PI*0.72),new THREE.MeshStandardMaterial({map:hollowTex,side:THREE.DoubleSide,roughness:1,fog:false})); hollow.add(shell);
+  const hole=new THREE.Mesh(new THREE.SphereGeometry(1.2,24,12),new THREE.MeshBasicMaterial({color:0x000000})); hollow.add(hole);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.7,0.12,8,40),new THREE.MeshBasicMaterial({color:0xff9a4a,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false})); hollow.add(ring);
+  const chunks=[]; for(let i=0;i<14;i++){ const c=new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.3,0.8),0),new THREE.MeshStandardMaterial({color:0x6a6070,flatShading:true})); c.userData={a:rand(0,6.28),r:rand(6,9),y:rand(-2,2),v:rand(0.1,0.3)}; hollow.add(c); chunks.push(c); }
+  // a thorny, icy-shelled world
+  const thorny=new THREE.Group(); thorny.position.set(-10,-20,-150); g.add(thorny);
+  thorny.add(new THREE.Mesh(new THREE.SphereGeometry(6,32,16),new THREE.MeshStandardMaterial({color:0x2a3a2a,roughness:1})));
+  const thornMat=new THREE.MeshStandardMaterial({color:0x3e5a34,roughness:0.9});
+  for(let i=0;i<40;i++){ const d=new THREE.Vector3().randomDirection(), th=new THREE.Mesh(new THREE.ConeGeometry(0.6,rand(3,7),6),thornMat);
+    th.position.copy(d.clone().multiplyScalar(6)); th.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d); thorny.add(th); }
+  const ice=new THREE.Mesh(new THREE.SphereGeometry(8.5,32,16,0,Math.PI*1.3),new THREE.MeshStandardMaterial({color:0xdff4ff,transparent:true,opacity:0.45,side:THREE.DoubleSide})); thorny.add(ice);
+  // the quantum moon: only moves when nobody is looking at it
+  const qTex=sphereTexture('ow-quantum',W,H,(x,y,z)=>{ const n=fbm(nB,x*3+9,y*3,z*3); const c=150+n*70; return [c,c,c*1.02,255]; });
+  const qMoon=makePlanet(2.4,qTex,0xcfd8ff,{pw:1.4,it:1.6,atmoScale:1.35}); g.add(qMoon);
+  const qSpots=[[-14,14,-55],[20,-6,-60],[60,20,-120],[-45,25,-100],[8,30,-80],[-30,-14,-60]];
+  let qi=0, qSeen=true; const placeQ=i=>{ qi=i; qMoon.position.set(...qSpots[i]); }; placeQ(0);
+  // campfire beside the platform, with a marshmallow stick
+  const camp=new THREE.Group(); camp.position.set(1.6,0,0.2); g.add(camp);
+  const logMat=new THREE.MeshStandardMaterial({color:0x5a3a22,roughness:1});
+  for(let i=0;i<4;i++){ const lg=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.6,8),logMat); lg.rotation.z=Math.PI/2; lg.rotation.y=i*Math.PI/4; lg.position.y=0.07; camp.add(lg); }
+  for(let i=0;i<8;i++){ const st=new THREE.Mesh(new THREE.DodecahedronGeometry(0.08,0),new THREE.MeshStandardMaterial({color:0x777777})); const a=i/8*Math.PI*2; st.position.set(Math.cos(a)*0.38,0.05,Math.sin(a)*0.38); camp.add(st); }
+  const flame=new THREE.Sprite(new THREE.SpriteMaterial({map:radialTexture('#ff9a2a'),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+  flame.position.y=0.35; flame.scale.set(0.5,0.8,1); camp.add(flame);
+  const fireLight=new THREE.PointLight(0xff8a30,1.5,4); fireLight.position.y=0.4; camp.add(fireLight);
+  const stick=new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,1.1,5),logMat); stick.position.set(-0.3,0.35,0); stick.rotation.z=1.0; camp.add(stick);
+  const mallowMat=new THREE.MeshStandardMaterial({color:0xfaf6ee,roughness:0.9});
+  const mallow=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.07,10),mallowMat); mallow.position.set(0.12,0.62,0); mallow.rotation.z=1.0; camp.add(mallow);
+  const firePos=new THREE.Vector3(1.6,0.35,0.2);
+  // supernova shell
+  const nova=new THREE.Mesh(new THREE.SphereGeometry(1,40,20),new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+  nova.position.copy(sun.group.position); g.add(nova);
+  const tmpV=new THREE.Vector3(), camDir=new THREE.Vector3();
+  let roast=0, toasted=false, novaT=-1;
+  return {group:g, fog:null,
+    update(dt,t,p,prog){
+      const playing=G.state==='playing';
+      const loop=playing?prog:((t%22)/22); // the 22-minute loop, sped up
+      // the sun swells and reddens, then goes supernova
+      const age=clamp((loop-0.55)/0.4,0,1);
+      sun.group.scale.setScalar(1+age*0.9);
+      sun.mat.uniforms.uHot.value.setRGB(1,0.95-0.45*age,0.77-0.6*age); sun.mat.uniforms.uCool.value.setRGB(1,0.6-0.35*age,0.19-0.1*age);
+      sun.update(t,p,1);
+      if(loop>0.965&&novaT<0){ novaT=0; if(playing){ popup('SUPERNOVA',new THREE.Vector3(0,2.8,-4),'#bfe6ff',0.45,2.5); } }
+      if(novaT>=0){ novaT+=dt; nova.scale.setScalar(10+novaT*90); nova.material.opacity=clamp(1-novaT/2.5,0,1)*0.9; sun.group.visible=novaT<0.4;
+        if(novaT>2.6){ novaT=-1; nova.material.opacity=0; sun.group.visible=true; } }
+      if(loop<0.5){ sun.group.visible=true; }
+      home.rotation.y+=dt*0.05;
+      twins.rotation.z+=dt*0.04; tA.rotation.y+=dt*0.1; tB.rotation.y-=dt*0.1;
+      const a=tA.position, b=tB.position;
+      for(let i=0;i<SC;i++){ sU[i]+=dt*0.25; if(sU[i]>1) sU[i]-=1; const u=sU[i], w=Math.sin(u*Math.PI)*0.6;
+        sPos[i*3]=a.x+(b.x-a.x)*u+Math.sin(i*1.7+t)*w; sPos[i*3+1]=Math.cos(i*2.3+t)*w; sPos[i*3+2]=Math.sin(i*3.1)*w; }
+      sGeo.attributes.position.needsUpdate=true;
+      ocean.rotation.y+=dt*0.02; spouts.forEach((sp,i)=>{ sp.rotation.y+=dt*2; sp.scale.set(1,1+0.2*Math.sin(t*2+i)+0.3*p,1); });
+      ring.rotation.x=t*0.6; ring.rotation.y=t*0.4;
+      chunks.forEach(c=>{ const u=c.userData; u.a+=dt*u.v; c.position.set(Math.cos(u.a)*u.r,u.y,Math.sin(u.a)*u.r); c.rotation.x+=dt; });
+      shell.rotation.y+=dt*0.03; thorny.rotation.y+=dt*0.02;
+      // quantum moon: jump only while out of view
+      const cam=renderer.xr.isPresenting?renderer.xr.getCamera():camera;
+      cam.getWorldDirection(camDir); tmpV.copy(qMoon.position).sub(cam.getWorldPosition(new THREE.Vector3())).normalize();
+      const looking=camDir.dot(tmpV)>0.55;
+      if(!looking&&qSeen){ let n=Math.floor(Math.random()*qSpots.length); if(n===qi) n=(n+1)%qSpots.length; placeQ(n); }
+      qSeen=looking;
+      // campfire flicker + marshmallow roasting with your saber
+      flame.scale.set(0.5+0.08*Math.sin(t*13),0.8+0.15*Math.sin(t*9)+0.2*p,1); fireLight.intensity=1.3+0.4*Math.sin(t*11);
+      let near=false; for(const sb of [...sabers.filter(x=>x.active)]) if(segDist(firePos,sb.hilt,sb.tip)<0.3) near=true;
+      if(near&&!toasted){ roast+=dt; mallowMat.color.setRGB(1-roast*0.12,0.96-roast*0.18,0.93-roast*0.25);
+        if(roast>3){ toasted=true; popup('PERFECTLY TOASTED',new THREE.Vector3(1.2,1.6,-0.6),'#ffcf8a',0.25,2.5); chime([523,659,784]); } }
+    },
+    onEgg(k){ if(k==='bump'){ roast=0; toasted=false; mallowMat.color.set(0xfaf6ee); } }
+  };
+}
+
 function buildFree(T){
   const g=new THREE.Group();
   g.add(starField(1600,190,2));
@@ -974,6 +1084,10 @@ const THEMES=[
    blurb:'A snowy paper-cutout mountain town and an angry crowd with signs, led by a firebrand on a crate. Hit 30 combo and see who they blame next.',
    L:0xd62828, R:0x2b6cd8, bg:0x9fd0f0, light:1.5, fogNear:30, build:buildCanada,
    demo:{bpm:116,root:233,prog:[0,5,7,0],scale:[0,4,7,12,7,4,2,0],wave:'square',polka:true}},
+  {id:'outer', short:'Outer Wilds', title:'Outer Wilds', artist:'Outer Wilds soundtrack',
+   blurb:'A tiny solar system: sandy twins trading sand, a stormy ocean world, a crumbling planet round a black hole, a thorny ice world and a moon that moves when you look away. The sun swells and goes supernova as the song ends. Hold a saber in the campfire.',
+   L:0xff8a2a, R:0x3fb8ff, bg:0x02030a, fog:null, build:buildOuter,
+   demo:{bpm:92,root:196,prog:[0,5,7,5],scale:[0,2,4,7,9,7,4,2],wave:'triangle',pad:true}},
   {id:'free', short:'Free', title:'Free Play', artist:'any song you like',
    blurb:'A plain neon moon stage for any track you want to load.',
    L:0xff3060, R:0x30a0ff, bg:0x05050f, build:buildFree,
@@ -982,7 +1096,7 @@ const THEMES=[
 THEMES.forEach(T=>{ T.buffer=null; T.fileName=null; T.demoBuf=null; T.maps={}; });
 
 /* ───────────── game state ───────────── */
-const G={anyAngle:false,busy:false,source:null,songTitle:'',songSub:'',speed:10,travel:1.8,lead:2.5,wallsNext:0,walls:[],wallCool:0,bombs:0,state:'menu',theme:null,diff:'normal',comfort:false,nofail:true,mirror:false,rainbow:false,
+const G={anyColour:false,anyAngle:false,busy:false,source:null,songTitle:'',songSub:'',speed:10,travel:1.8,lead:2.5,wallsNext:0,walls:[],wallCool:0,bombs:0,state:'menu',theme:null,diff:'normal',comfort:false,nofail:true,mirror:false,rainbow:false,
   map:null,src:null,startAt:0,duration:0,next:0,active:[],score:0,combo:0,maxCombo:0,mult:1,multProg:0,
   good:0,bad:0,miss:0,total:0,health:0.5,failed:false,pulse:0,ampDoubles:0,flipped:false,lastDbl:null};
 const HIT_Z=-0.9, COLS=[-0.66,-0.22,0.22,0.66], ROWS=[0.85,1.25,1.65];
@@ -1136,7 +1250,7 @@ function drawHUD(){
   let x=hudL.ctx; x.clearRect(0,0,512,256);
   x.fillStyle='#000000aa'; x.beginPath(); x.roundRect(4,4,504,248,26); x.fill();
   x.fillStyle='#fff'; x.textAlign='left'; x.font='700 26px system-ui'; x.fillText(G.songTitle.length>30?G.songTitle.slice(0,29)+'…':G.songTitle,28,48);
-  x.fillStyle='#bbb'; x.font='20px system-ui'; const sub=G.songSub+(G.mirror?' · mirror':'')+(G.anyAngle?' · any angle':''); x.fillText(sub.length>42?sub.slice(0,41)+'…':sub,28,80);
+  x.fillStyle='#bbb'; x.font='20px system-ui'; const sub=G.songSub+(G.mirror?' · mirror':'')+(G.anyAngle?' · any angle':'')+(G.anyColour?' · any colour':''); x.fillText(sub.length>42?sub.slice(0,41)+'…':sub,28,80);
   x.fillStyle='#fff'; x.font='900 64px system-ui'; x.fillText(G.score.toLocaleString(),28,160);
   const prog=G.duration?clamp(songTime()/G.duration,0,1):0;
   x.fillStyle='#ffffff30'; x.fillRect(28,195,456,14); x.fillStyle=hex(T.R); x.fillRect(28,195,456*prog,14);
@@ -1175,11 +1289,11 @@ function drawPanel(mode=panelMode){
     if(sub){ x.fillStyle='#b9b0c4'; x.font='24px system-ui'; x.fillText(sub,bx+34,by+bh/2+28); } };
   if(mode==='menu'){
     x.fillStyle='#b9b0c4'; x.font='26px system-ui'; x.textAlign='center'; x.fillText('Stages (demo beat, or the song you loaded on the menu)',512,120);
-    THEMES.forEach((T,i)=>btn(60,138+i*80,904,70,T.title,`${T.artist} · ${T.buffer?'your song: '+T.fileName:'demo beat'}`,()=>startSong(T),hex(T.L)));
+    THEMES.forEach((T,i)=>btn(60,128+i*70,904,62,T.title,`${T.artist} · ${T.buffer?'your song: '+T.fileName:'demo beat'}`,()=>startSong(T),hex(T.L)));
     const bw=172, bx=i=>40+i*(bw+14);
     btn(bx(0),630,bw,80,G.diff[0].toUpperCase()+G.diff.slice(1),null,()=>{ const k=Object.keys(DIFFS); G.diff=k[(k.indexOf(G.diff)+1)%k.length]; $('#diff').value=G.diff; drawPanel(); });
     btn(bx(1),630,bw,80,`Comfort ${G.comfort?'on':'off'}`,null,()=>{ G.comfort=!G.comfort; $('#comfort').checked=G.comfort; drawPanel(); });
-    btn(bx(2),630,bw,80,`Any angle ${G.anyAngle?'on':'off'}`,null,()=>{ G.anyAngle=!G.anyAngle; $('#anyAngle').checked=G.anyAngle; drawPanel(); });
+    btn(bx(2),630,bw,80,`Any colour ${G.anyColour?'on':'off'}`,null,()=>{ G.anyColour=!G.anyColour; $('#anyColour').checked=G.anyColour; drawPanel(); });
     btn(bx(3),630,bw,80,'◂ Back',null,()=>showPanel('bs'));
     btn(bx(4),630,bw,80,'Exit VR',null,()=>renderer.xr.getSession()?.end());
   } else if(mode==='paused'){
@@ -1197,9 +1311,10 @@ function drawPanel(mode=panelMode){
     x.fillStyle='#fff'; x.font='700 40px system-ui'; x.textAlign='center'; x.fillText(BSV.msg||'Loading…',512,380);
   } else if(mode==='bs'){
     const presets=[['Tally Hall','Tally Hall','Relevance'],['Wrong','Everything You Know Is Wrong','Relevance'],['Hardware','Hardware Store Weird Al','Relevance'],['Hail Mary','Project Hail Mary','Relevance'],['South Park','South Park','Relevance']];
-    btn(40,104,128,58,'⌨ Type',null,()=>showPanel('kbd'),'#ffffff');
-    presets.forEach((p,i)=>btn(176+i*136,104,128,58,p[0],null,()=>vrSearch(p[1],p[2])));
-    btn(856,104,128,58,'Imported',null,()=>{ BSV.results=BSV.imported.slice(); BSV.msg=BSV.results.length?'':'No zips imported yet (use Load map .zip on the menu)'; drawPanel('bs'); });
+    presets.push(['Outer Wilds','Outer Wilds','Relevance']);
+    btn(40,104,112,58,'⌨ Type',null,()=>showPanel('kbd'),'#ffffff');
+    presets.forEach((p,i)=>btn(158+i*118,104,112,58,p[0],null,()=>vrSearch(p[1],p[2])));
+    btn(866,104,118,58,'Imported',null,()=>{ BSV.results=BSV.imported.slice(); BSV.msg=BSV.results.length?'':'No zips imported yet (use Load map .zip on the menu)'; drawPanel('bs'); });
     if(BSV.msg){ x.fillStyle='#ffb0b0'; x.font='24px system-ui'; x.textAlign='center'; x.fillText(BSV.msg.slice(0,70),512,200); }
     BSV.results.slice(0,6).forEach((doc,i)=>{ const m=doc.metadata||{}, sc=Math.round((doc.stats?.score||0)*100);
       const name=(m.songName||doc.name||'').slice(0,46);
@@ -1210,7 +1325,8 @@ function drawPanel(mode=panelMode){
     btn(bx(1),620,bw,90,'Next ▸',null,()=>vrSearch(BSV.query,BSV.sort,BSV.page+1));
     const stName=BSV.stage==='auto'?'Auto':(THEMES.find(T=>T.id===BSV.stage)?.short||'');
     btn(bx(2),620,bw,90,'Stage: '+stName,null,()=>{ const ids=['auto',...THEMES.map(T=>T.id)]; BSV.stage=ids[(ids.indexOf(BSV.stage)+1)%ids.length]; $('#bsStage').value=BSV.stage; drawPanel(); });
-    btn(bx(3),620,bw,90,`Any angle: ${G.anyAngle?'ON':'off'}`,null,()=>{ G.anyAngle=!G.anyAngle; $('#anyAngle').checked=G.anyAngle; drawPanel(); });
+    const rules=['Normal','Any angle','Any colour','Anything goes'], ri=(G.anyAngle?1:0)+(G.anyColour?2:0);
+    btn(bx(3),620,bw,90,'Rules: '+rules[ri],null,()=>{ const n=(ri+1)%4; G.anyAngle=!!(n&1); G.anyColour=!!(n&2); $('#anyAngle').checked=G.anyAngle; $('#anyColour').checked=G.anyColour; drawPanel(); });
     btn(bx(4),620,bw,90,'More ▸',null,()=>showPanel('menu'));
   } else if(mode==='kbd'){
     x.fillStyle='#ffffff18'; x.beginPath(); x.roundRect(60,100,904,70,14); x.fill();
@@ -1348,7 +1464,7 @@ function cutNote(a,s){
   if(n.bomb){ noteGroup.remove(a.obj); G.bombs++; burst(pos,0x888888,40,4); burst(pos,0xff3020,20,2); sfxHit(false);
     s.gamepad?.hapticActuators?.[0]?.pulse?.(1,150); popup('BOMB!',pos,'#ff5040',0.3,0.8); breakCombo(); return; }
   const sp=Math.hypot(s.vel.x,s.vel.y);
-  const right=s.hand<0||s.hand===n.hand;
+  const right=s.hand<0||G.anyColour||s.hand===n.hand;
   let good=G.anyAngle?right:(right&&sp>0.6);
   if(good&&n.dir!==8&&!G.anyAngle){ const d=DIRS[n.dir]; good=(s.vel.x*d[0]+s.vel.y*d[1])/sp>0.35; }
   noteGroup.remove(a.obj);
@@ -1563,6 +1679,7 @@ $('#bsKeyGo').onclick=async()=>{ const k=$('#bsKey').value.trim().replace(/^!bsr
 $('#comfort').onchange=e=>{ G.comfort=e.target.checked; };
 $('#nofail').onchange=e=>{ G.nofail=e.target.checked; };
 $('#anyAngle').onchange=e=>{ G.anyAngle=e.target.checked; };
+$('#anyColour').onchange=e=>{ G.anyColour=e.target.checked; };
 
 // Easter egg: click the logo 7 times for Mirror Mode
 let logoClicks=0, logoTimer;
