@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="PlonkTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/plonk_bg</item>
+        <item name="android:statusBarColor">@color/plonk_bg</item>
+        <item name="android:navigationBarColor">@color/plonk_bg</item>
+    </style>
+    <color name="plonk_bg">#14122B</color>
+</resources>
