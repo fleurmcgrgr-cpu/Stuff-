@@ -98,6 +98,18 @@ tile('nuke', [], (c, r) => { c.fillStyle = '#f2d33a'; c.fillRect(0, 0, TS, TS); 
 tile('blackhole', [], (c, r, t) => { c.fillStyle = '#05010c'; c.fillRect(0, 0, TS, TS); for (let i = 0; i < 90; i++) { const a = i * 0.21 + t * 3, d = 8 + (i % 30) * 0.8; c.fillStyle = i % 3 ? '#7b3cff' : '#ff9a3c'; c.fillRect(32 + Math.cos(a) * d - 2, 32 + Math.sin(a) * d - 2, 4, 4); } c.fillStyle = '#000'; c.beginPath(); c.arc(32, 32, 9, 0, 7); c.fill(); }, true);
 tile('disco', [], (c, r, t) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { c.fillStyle = `hsl(${((x + y * 2) * 47 + t * 400) % 360},95%,${(x + y + Math.floor(t * 6)) % 2 ? 60 : 45}%)`; c.fillRect(x * 16, y * 16, 16, 16); } c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(6, 6, 8, 4); }, true);
 tile('portal', [], (c, r, t) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const dx = x - 7.5, dy = y - 7.5, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy); const v = Math.sin(a * 3 + d * 0.9 - t * 7); px(c, x, y, v > 0.3 ? '#d79bff' : v > -0.3 ? '#8b3dff' : '#3b0f7a'); } }, true);
+tile('birch_side', ['trunk_white_side'], (c, r) => { grain(c, r, ['#e8e4da', '#f1eee6', '#dcd7cb']); for (let i = 0; i < 9; i++) px(c, (r() * 14) | 0, (r() * 16) | 0, '#3a3a3a', 2 + (r() * 2 | 0), 1); });
+tile('birch_top', ['trunk_white_top'], (c, r) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); px(c, x, y, d > 6.5 ? '#e8e4da' : (Math.floor(d) % 2 ? '#d9c08f' : '#c9ae7c')); } });
+tile('leaves_orange', ['leaves_orange_transparent', 'leaves_orange'], (c, r) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (r() > 0.22) px(c, x, y, ['#e07a1f', '#f09a2c', '#c9601a', '#f2b43a'][(r() * 4) | 0]); });
+tile('rock_moss', [], (c, r) => { grain(c, r, STONEC); blobs(c, r, 8, ['#5f8f3a', '#4d7a2e'], 3); });
+tile('brick_grey', ['brick_grey'], (c, r) => { c.fillStyle = '#5c5c5c'; c.fillRect(0, 0, TS, TS); for (let row = 0; row < 4; row++) for (let b = -1; b < 3; b++) px(c, b * 8 + (row % 2) * 4, row * 4, ['#9a9a9a', '#8c8c8c', '#a6a6a6'][(r() * 3) | 0], 7, 3); });
+tile('wool_red', ['cotton_red'], (c, r) => grain(c, r, ['#d23c3c', '#c83434', '#db4747']));
+tile('wool_blue', ['cotton_blue'], (c, r) => grain(c, r, ['#3c6cd2', '#3462c8', '#4778db']));
+tile('wool_green', ['cotton_green'], (c, r) => grain(c, r, ['#46a83c', '#3e9c34', '#52b447']));
+tile('wool_tan', ['cotton_tan'], (c, r) => grain(c, r, ['#e6d2a8', '#dcc79a', '#efdcb4']));
+tile('emerald', ['redstone_emerald', 'stone_emerald'], ore(['#2fd36b', '#7bf0a3']));
+tile('ruby', ['greystone_ruby'], ore(['#d8264a', '#ff6b86']));
+tile('frame_glass', ['glass_frame'], (c, r) => { c.clearRect(0, 0, TS, TS); c.strokeStyle = '#7a5631'; c.lineWidth = 6; c.strokeRect(3, 3, 58, 58); c.beginPath(); c.moveTo(32, 3); c.lineTo(32, 61); c.moveTo(3, 32); c.lineTo(61, 32); c.stroke(); });
 tile('pord', [], (c, r) => { grain(c, r, ['#ff9f43', '#ffa94f', '#f5953a']); px(c, 3, 6, '#ffffff', 4, 3); px(c, 9, 6, '#ffffff', 4, 3); px(c, 3, 6, '#d97b20', 4, 1); px(c, 9, 6, '#d97b20', 4, 1); px(c, 5, 7, '#1a1a1a', 2, 2); px(c, 11, 7, '#1a1a1a', 2, 2); px(c, 5, 11, '#1a1a1a', 6, 1); px(c, 11, 10, '#1a1a1a'); px(c, 12, 9, '#1a1a1a'); });
 
 // ---------------------------------------------------------------- blocks
@@ -130,6 +142,17 @@ blk(20, 'LAVA', 'Lava', 'lava', null, null, { solid: false });
 blk(21, 'REDSAND', 'Red Sand', 'redsand');
 blk(22, 'GRAVEL', 'Gravel', 'gravel');
 blk(23, 'MOON', 'Moon Rock', 'moondust', 'moonrock', 'moonrock');
+blk(32, 'BIRCH', 'Birch Log', 'birch_top', 'birch_side', 'birch_top');
+blk(33, 'AUTUMN', 'Autumn Leaves', 'leaves_orange', null, null, { kind: 1 });
+blk(34, 'MOSSY', 'Mossy Rock', 'rock_moss');
+blk(35, 'GREYBRICK', 'Stone Bricks', 'brick_grey');
+blk(36, 'WOOLR', 'Red Wool', 'wool_red');
+blk(37, 'WOOLB', 'Blue Wool', 'wool_blue');
+blk(38, 'WOOLG', 'Green Wool', 'wool_green');
+blk(39, 'WOOLT', 'Tan Wool', 'wool_tan');
+blk(40, 'EMERALD', 'Emerald Ore', 'emerald');
+blk(41, 'RUBY', 'Ruby Ore', 'ruby');
+blk(42, 'FRAMEGLASS', 'Window', 'frame_glass', null, null, { kind: 1 });
 blk(24, 'JELLY', 'Jelly', 'jelly', null, null, { weird: true, tip: 'Bouncy. Very bouncy.' });
 blk(25, 'ROCKET', 'Rocket', 'rocket_top', 'rocket_side', 'rocket_bottom', { weird: true, tip: 'Place it, stand on it, hold on.' });
 blk(26, 'BLACKHOLE', 'Black Hole', 'blackhole', null, null, { weird: true, tip: 'Eats everything. Keep your distance.' });
@@ -147,7 +170,7 @@ const actx = atlas.getContext('2d', { willReadFrequently: true });
 const tex = new THREE.CanvasTexture(atlas);
 tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.colorSpace = THREE.SRGBColorSpace;
 const tileAvg = [];
-let usingKenney = false;
+let usingKenney = false; const waterTint = [1, 1, 1];
 function paintTile(t, time = 0) {
   const x = (t.i % AC) * TS, y = Math.floor(t.i / AC) * TS;
   actx.save(); actx.translate(x, y); actx.beginPath(); actx.rect(0, 0, TS, TS); actx.clip(); actx.clearRect(0, 0, TS, TS);
@@ -175,7 +198,7 @@ async function loadKenney() {
       jobs.push(new Promise(ok => { const im = new Image(); im.onload = () => { t.img = im; ok(); }; im.onerror = ok; im.src = 'kenney/' + hit + '.png'; }));
     }
     await Promise.all(jobs);
-    if (jobs.length) { usingKenney = true; buildAtlas(); refreshIcons(); $('#credits').textContent = 'Textures: Kenney Voxel Pack (kenney.nl, CC0). Not affiliated with Mojang or Microsoft.'; }
+    if (jobs.length) { usingKenney = true; if (TILES.water.img) { waterTint[0] = 0.42; waterTint[1] = 0.68; waterTint[2] = 1; matWater.opacity = 0.8; } buildAtlas(); refreshIcons(); $('#credits').textContent = 'Textures: Kenney Voxel Pack (kenney.nl, CC0). Not affiliated with Mojang or Microsoft.'; }
   } catch (e) { /* no pack, painted textures it is */ }
 }
 
@@ -263,12 +286,12 @@ function column(wx, wz) {
   const h = clamp(Math.floor(SEA + 2 + cont * 16 + hills * 7 + m * 48), 4, H - 14);
   return { h, temp: fbm(N.t, wx * 0.002, wz * 0.002, 2), forest: N.f.n2(wx * 0.01, wz * 0.01) > 0.05 };
 }
-function tree(d, lx, y, lz, snowy, r) {
+function tree(d, lx, y, lz, snowy, r, wood = B.LOG, leaf = B.LEAVES) {
   const set = (x, yy, z, id, soft) => { if (x < 0 || x > 15 || z < 0 || z > 15 || yy >= H) return; const i = (yy * CS + z) * CS + x; if (soft && d[i]) return; d[i] = id; };
   const th = 4 + ((r * 3) | 0);
-  if (snowy) { for (let y2 = 2; y2 <= th + 1; y2++) { const rad = Math.max(0, Math.floor((th + 1 - y2) / 2)); for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) if (Math.abs(a) + Math.abs(b) <= rad + 1) set(lx + a, y + y2, lz + b, B.LEAVES, true); } set(lx, y + th + 2, lz, B.LEAVES, true); }
-  else { for (let y2 = th - 2; y2 <= th + 1; y2++) { const rad = y2 > th - 1 ? 1 : 2; for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) if (!(Math.abs(a) === rad && Math.abs(b) === rad && (r * 10 + a + b) % 2 < 1)) set(lx + a, y + y2, lz + b, B.LEAVES, true); } }
-  for (let y2 = 1; y2 <= th; y2++) set(lx, y + y2, lz, B.LOG);
+  if (snowy) { for (let y2 = 2; y2 <= th + 1; y2++) { const rad = Math.max(0, Math.floor((th + 1 - y2) / 2)); for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) if (Math.abs(a) + Math.abs(b) <= rad + 1) set(lx + a, y + y2, lz + b, leaf, true); } set(lx, y + th + 2, lz, leaf, true); }
+  else { for (let y2 = th - 2; y2 <= th + 1; y2++) { const rad = y2 > th - 1 ? 1 : 2; for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) if (!(Math.abs(a) === rad && Math.abs(b) === rad && (r * 10 + a + b) % 2 < 1)) set(lx + a, y + y2, lz + b, leaf, true); } }
+  for (let y2 = 1; y2 <= th; y2++) set(lx, y + y2, lz, wood);
 }
 function genEarth(cx, cz) {
   const d = new Uint8Array(CS * CS * H);
@@ -282,7 +305,7 @@ function genEarth(cx, cz) {
       if (y === 0 || (y === 1 && hash3(wx, y, wz, 1) < 0.5)) id = B.BEDROCK;
       else if (y < h - 3) {
         id = B.STONE; const o = hash3(wx, y, wz, world.seed);
-        if (o < 0.012) id = B.COAL; else if (o < 0.019 && y < 44) id = B.IRON; else if (o < 0.0215 && y < 26) id = B.GOLD; else if (o < 0.023 && y < 15) id = B.DIAMOND;
+        if (o < 0.012) id = B.COAL; else if (o < 0.019 && y < 44) id = B.IRON; else if (o < 0.0215 && y < 26) id = B.GOLD; else if (o < 0.023 && y < 15) id = B.DIAMOND; else if (o < 0.0237 && y < 30) id = B.EMERALD; else if (o < 0.0244 && y < 20) id = B.RUBY;
         if (y > 2 && y < h - 5) { const a = N.c1.n3(wx * 0.045, y * 0.07, wz * 0.045), b = N.c2.n3(wx * 0.045, y * 0.07, wz * 0.045); if (a * a + b * b < 0.007) id = y < 7 ? B.LAVA : 0; }
       }
       else if (y < h) id = sandy ? (mesa ? B.REDSAND : B.SAND) : B.DIRT;
@@ -296,7 +319,8 @@ function genEarth(cx, cz) {
     if (lx < 2 || lx > 13 || lz < 2 || lz > 13 || h <= SEA) continue;
     const r = hash2(wx, wz, world.seed + 7);
     if (desert) { if (r < 0.006) { const n = 1 + ((r * 1000) % 3 | 0); for (let i = 1; i <= n; i++) d[((h + i) * CS + lz) * CS + lx] = B.CACTUS; } }
-    else if (r < (forest ? 0.03 : 0.003)) tree(d, lx, h, lz, snowy, r * 37 % 1);
+    else if (r < (forest ? 0.03 : 0.003)) { const k = hash2(wx, wz, 21); tree(d, lx, h, lz, snowy, r * 37 % 1, !snowy && k < 0.25 ? B.BIRCH : B.LOG, !snowy && k > 0.85 ? B.AUTUMN : B.LEAVES); }
+    else if (!snowy && r < 0.034 && d[(h * CS + lz) * CS + lx] === B.GRASS && hash2(wx, wz, 23) < 0.15) d[(h * CS + lz) * CS + lx] = B.MOSSY;
   }
   return d;
 }
@@ -468,7 +492,7 @@ function updateChunks(budgetMs) {
   }
 }
 function preload() { const rd = world.rd; world.rd = Math.min(2, rd); needKey = ''; updateChunks(1e9); world.rd = rd; needKey = ''; }
-function surfaceY(x, z) { ensureData(x >> 4, z >> 4); for (let y = H - 1; y > 0; y--) { const id = getB(x, y, z); if (SOLID[id] && id !== B.LEAVES) return y + 1; if (id === B.WATER) return y + 1; } return H - 4; }
+function surfaceY(x, z) { ensureData(x >> 4, z >> 4); for (let y = H - 1; y > 0; y--) { const id = getB(x, y, z); if (SOLID[id] && id !== B.LEAVES && id !== B.AUTUMN) return y + 1; if (id === B.WATER) return y + 1; } return H - 4; }
 
 // ---------------------------------------------------------------- player
 const player = { pos: new THREE.Vector3(8, 60, 8), vel: new THREE.Vector3(), yaw: 0, pitch: 0, onGround: false, flying: false, chute: false, inWater: false, riding: null, portalArmed: true, bounces: 0 };
@@ -747,7 +771,7 @@ function updateSky(dt) {
   const cp = camera.position; skyGroup.position.copy(cp);
   if (world.dim === 'moon') {
     cSky.set(0x000000); scene.background = cSky; scene.fog.color.set(0x000000); scene.fog.near = world.rd * 16; scene.fog.far = world.rd * 16 + 60;
-    matOpaque.color.setScalar(1); matWater.color.setScalar(1);
+    matOpaque.color.setScalar(1); matWater.color.setRGB(...waterTint);
     stars.material.opacity = 1; earth.visible = true; earth.position.set(-120, 140, -180); earth.rotation.y += dt * 0.05;
     sun.position.set(Math.cos(0.9) * 250, Math.sin(0.9) * 250, 60); sun.lookAt(cp); moonMesh.visible = false;
     return;
@@ -759,7 +783,7 @@ function updateSky(dt) {
   if (player.pos.y < 30 && surfaceY(Math.floor(player.pos.x), Math.floor(player.pos.z)) > player.pos.y + 6) cSky.multiplyScalar(0.25);
   scene.background = cSky; scene.fog.color.copy(cSky);
   scene.fog.near = world.rd * 16 * 0.55; scene.fog.far = world.rd * 16 - 2;
-  const light = 0.22 + 0.78 * day; matOpaque.color.setScalar(light); matWater.color.setScalar(light);
+  const light = 0.22 + 0.78 * day; matOpaque.color.setScalar(light); matWater.color.setRGB(light * waterTint[0], light * waterTint[1], light * waterTint[2]);
   sun.position.set(Math.cos(ang) * 250, sunH * 250, 30); sun.lookAt(cp);
   moonMesh.position.set(-Math.cos(ang) * 250, -sunH * 250, -30); moonMesh.lookAt(cp);
   stars.material.opacity = clamp(1 - day * 1.6, 0, 1);
@@ -793,7 +817,7 @@ let nameT = 0;
 function select(i) { sel = i; drawHotbar(); const id = hotbar[i]; const n = $('#name'); n.textContent = id ? BLOCKS[id].name : ''; n.style.opacity = 1; nameT = performance.now() + 1500; }
 function drawInv() {
   const g = $('#invGrid'); g.innerHTML = '';
-  for (const b of BLOCKS) {
+  for (const b of [...BLOCKS].filter(Boolean).sort((p, q) => (p.weird - q.weird) || (p.id - q.id))) {
     if (!b || (b.hidden && !unlocked.has(b.id)) || b.id === B.BEDROCK) continue;
     const s = document.createElement('div'); s.className = 'slot' + (b.weird ? ' weird' : ''); s.innerHTML = `<img src="${iconFor(b.id)}" alt="${b.name}">`; s.title = b.name;
     s.addEventListener('pointerdown', e => { e.stopPropagation(); hotbar[sel] = b.id; drawHotbar(); $('#invTip').textContent = b.name + (b.tip ? ' — ' + b.tip : ''); });
