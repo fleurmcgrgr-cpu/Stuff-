@@ -318,13 +318,13 @@ class App {
       <button class="btn small" id="avRandom">🎲 Randomise</button></div>
       ${group('Body', 'body', AVATAR_OPTIONS.body)}${group('Face', 'face', AVATAR_OPTIONS.face)}
       ${group('Skin', 'skin', SKIN, true)}${group('Hair', 'hair', AVATAR_OPTIONS.hair)}${group('Hair colour', 'hairColor', HAIR, true)}
-      ${group('Shirt', 'shirt', CLOTH, true)}${group('Shirt style', 'shirtStyle', AVATAR_OPTIONS.shirtStyle)}${group('Pants', 'pants', CLOTH, true)}${group('Shoes', 'shoes', CLOTH, true)}
+      ${group('Shirt', 'shirt', CLOTH, true)}${group('Shirt style', 'shirtStyle', AVATAR_OPTIONS.shirtStyle)}${group('Jacket', 'jacket', AVATAR_OPTIONS.jacket)}${group('Jacket colour', 'jacketColor', CLOTH, true)}${group('Pants', 'pants', CLOTH, true)}${group('Shoes', 'shoes', CLOTH, true)}
       ${group('Hat', 'hat', hats)}${group('Hat colour', 'hatColor', CLOTH, true)}${group('Back', 'back', AVATAR_OPTIONS.back)}`;
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 'avRandom') {
         const pick = a => a[Math.floor(Math.random() * a.length)];
-        Object.assign(cfg, { body: pick(AVATAR_OPTIONS.body), face: pick(AVATAR_OPTIONS.face), skin: pick(SKIN), shirt: pick(CLOTH), pants: pick(CLOTH), shoes: pick(CLOTH), hat: Math.random() < .5 ? 'none' : pick(hats), hatColor: pick(CLOTH), back: pick(AVATAR_OPTIONS.back), hair: pick(AVATAR_OPTIONS.hair), hairColor: pick(HAIR), shirtStyle: pick(AVATAR_OPTIONS.shirtStyle) });
+        Object.assign(cfg, { body: pick(AVATAR_OPTIONS.body), face: pick(AVATAR_OPTIONS.face), skin: pick(SKIN), shirt: pick(CLOTH), pants: pick(CLOTH), shoes: pick(CLOTH), hat: Math.random() < .5 ? 'none' : pick(hats), hatColor: pick(CLOTH), back: pick(AVATAR_OPTIONS.back), hair: pick(AVATAR_OPTIONS.hair), hairColor: pick(HAIR), shirtStyle: pick(AVATAR_OPTIONS.shirtStyle), jacket: Math.random() < .6 ? 'none' : pick(AVATAR_OPTIONS.jacket), jacketColor: pick(CLOTH) });
       } else if (b.dataset.k) cfg[b.dataset.k] = b.dataset.v;
       else return;
       sfx('click'); store.set('avatar', cfg); this.rebuildPreview(); this.renderAvatarPanel();

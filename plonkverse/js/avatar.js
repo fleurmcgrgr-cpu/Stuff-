@@ -6,6 +6,7 @@ export const AVATAR_OPTIONS = {
   face: ['smile', 'grin', 'happy', 'cool', 'wink', 'tongue', 'shock', 'angry', 'robot', 'sleepy', 'cat', 'derp'],
   hair: ['none', 'short', 'spiky', 'long', 'ponytail', 'bob', 'afro', 'curly', 'buns', 'mohawk'],
   shirtStyle: ['plain', 'stripes', 'logo', 'tie', 'hoodie'],
+  jacket: ['none', 'zip', 'puffer', 'parka'],
   hat: ['none', 'cap', 'tophat', 'crown', 'antenna', 'halo', 'cone', 'headphones', 'beanie', 'horns'],
   back: ['none', 'backpack', 'cape', 'jetpack', 'wings'],
   secretHats: ['plonksun', 'pord'],
@@ -15,7 +16,7 @@ export const HAIR = ['#1b1b22', '#4a2f1d', '#8b5a2b', '#d9a35b', '#f5e07a', '#e8
 export const CLOTH = ['#e8433a', '#ff7a3d', '#f8c537', '#59e08a', '#2e9e5b', '#5ce1e6', '#3b7df0', '#7b4dff', '#ff5fb6', '#f2f2f2', '#4b4b55', '#1b1b22', '#8b5a2b'];
 
 export function defaultAvatar() {
-  return { name: 'Plonkling', skin: '#ffd9b8', shirt: '#3b7df0', pants: '#4b4b55', shoes: '#1b1b22', body: 'classic', face: 'smile', hat: 'none', hatColor: '#e8433a', back: 'none', hair: 'short', hairColor: '#4a2f1d', shirtStyle: 'plain', unlocked: [] };
+  return { name: 'Plonkling', skin: '#ffd9b8', shirt: '#3b7df0', pants: '#4b4b55', shoes: '#1b1b22', body: 'classic', face: 'smile', hat: 'none', hatColor: '#e8433a', back: 'none', hair: 'short', hairColor: '#4a2f1d', shirtStyle: 'plain', jacket: 'none', jacketColor: '#3b7df0', unlocked: [] };
 }
 
 const std = (c, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .6 }, extra));
@@ -94,6 +95,48 @@ function shirtTexture(style, color, boxy) {
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+function jacketTexture(kind, color, boxy) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const g = cv.getContext('2d');
+  g.fillStyle = color; g.fillRect(0, 0, 256, 256);
+  const dark = 'rgba(0,0,0,.22)', shine = 'rgba(255,255,255,.14)';
+  if (kind !== 'zip') for (let y = 0; y < 256; y += kind === 'puffer' ? 42 : 64) { g.fillStyle = dark; g.fillRect(0, y, 256, 5); g.fillStyle = shine; g.fillRect(0, y + 10, 256, 10); }
+  const front = f => { if (boxy) f(128); else { f(0); f(256); } };
+  front(x => {
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x - 3, 0, 6, 256);           // zip
+    g.fillStyle = '#d8d8e0'; g.fillRect(x - 5, 30, 10, 16);                  // zip pull
+    g.fillStyle = dark; g.fillRect(x - 70, 160, 46, 8); g.fillRect(x + 24, 160, 46, 8); // pockets
+  });
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Hood that covers most of the face, leaving a window for the eyes
+function buildHood(color, blocky) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .9, side: THREE.DoubleSide });
+  const fur = new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 1 });
+  if (blocky) {
+    const B = (w, h, d, x, y, z, mat = m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); g.add(o); };
+    B(2.0, .22, 2.0, 0, 1.0, 0); B(2.0, 2.2, .22, 0, -.05, -1.0); B(.22, 2.2, 2.0, -1.0, -.05, 0); B(.22, 2.2, 2.0, 1.0, -.05, 0);
+    // front plate around an eye window (x ±.5, y 0..+.42) — mouth stays hidden
+    B(2.0, .58, .2, 0, .71, .98); B(2.0, 1.15, .2, 0, -.575, .98); B(.5, .42, .2, -.75, .21, .98); B(.5, .42, .2, .75, .21, .98);
+    B(1.1, .1, .12, 0, .44, 1.1, fur); B(1.1, .1, .12, 0, -.02, 1.1, fur); B(.1, .56, .12, -.55, .21, 1.1, fur); B(.1, .56, .12, .55, .21, 1.1, fur);
+    return g;
+  }
+  // round head: a sphere with an oval hole cut out via an alpha map (front of sphere is u = .25)
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 512, 256);
+  c.fillStyle = '#000'; c.beginPath(); c.ellipse(128, 112, 46, 24, 0, 0, Math.PI * 2); c.fill();
+  const alpha = new THREE.CanvasTexture(cv);
+  const hm = new THREE.MeshStandardMaterial({ color, roughness: .9, side: THREE.DoubleSide, alphaMap: alpha, alphaTest: .5 });
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), hm); hood.scale.set(1.16, 1.08, 1.12); hood.position.y = -.04; g.add(hood);
+  // fur trim around the window
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(.5, .08, 10, 32), fur);
+  trim.scale.set(1.0, .55, 1); trim.position.set(0, .14, 1.04); trim.rotation.x = -.15; g.add(trim);
+  return g;
 }
 
 // Hair sits inside the head group (head centre = origin, radius ~0.95; blocky heads are a 1.5 cube)
@@ -255,6 +298,11 @@ export function buildAvatar(cfg) {
     }
     bodyY = 1.85;
     const torso = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.35, .9), shirt); torso.position.y = bodyY; rig.add(torso);
+    if (cfg.jacket && cfg.jacket !== 'none') {
+      const puff = cfg.jacket === 'zip' ? 1.05 : 1.12;
+      const jk = new THREE.Mesh(torso.geometry, new THREE.MeshStandardMaterial({ color: '#fff', roughness: .85, map: jacketTexture(cfg.jacket, cfg.jacketColor || '#3b7df0', true) }));
+      jk.position.copy(torso.position); jk.scale.set(puff, cfg.jacket === 'parka' ? 1.1 : 1.02, puff); rig.add(jk);
+    }
     const belt = new THREE.Mesh(new THREE.BoxGeometry(1.5, .18, .95), pants); belt.position.y = bodyY - .62; rig.add(belt);
     for (const s of [-1, 1]) {
       const h = new THREE.Mesh(new THREE.BoxGeometry(.46, .46, .46), skin); h.rotation.y = s * .3;
@@ -283,6 +331,11 @@ export function buildAvatar(cfg) {
     if (cfg.body === 'round') { body = new THREE.Mesh(new THREE.SphereGeometry(.95, 28, 20), shirt); body.scale.set(1.05, 1, .92); bodyY += .1; }
     else { body = new THREE.Mesh(new THREE.CapsuleGeometry(.62 * bw, bodyH, 8, 18), shirt); body.scale.z = .82; }
     body.position.y = bodyY; rig.add(body);
+    if (cfg.jacket && cfg.jacket !== 'none') {
+      const puff = cfg.jacket === 'zip' ? 1.06 : 1.13;
+      const jk = new THREE.Mesh(body.geometry, new THREE.MeshStandardMaterial({ color: '#fff', roughness: .85, map: jacketTexture(cfg.jacket, cfg.jacketColor || '#3b7df0', false) }));
+      jk.position.copy(body.position); jk.scale.copy(body.scale).multiply(new THREE.Vector3(puff, cfg.jacket === 'parka' ? 1.08 : 1.02, puff)); rig.add(jk);
+    }
     if (cfg.body !== 'round') { const belt = new THREE.Mesh(new THREE.CylinderGeometry(.63 * bw, .63 * bw, .16, 20), pants); belt.scale.z = .82; belt.position.y = bodyY - bodyH / 2 - .02; rig.add(belt); }
     headY = bodyY + (cfg.body === 'round' ? .95 : bodyH / 2 + .62) + .85;
     head = new THREE.Group(); head.position.y = headY; rig.add(head);
@@ -295,12 +348,15 @@ export function buildAvatar(cfg) {
       rig.add(h); hands.push(h);
     }
   }
-  const hairG = buildHair(cfg.hair, cfg.hairColor || '#4a2f1d', cfg.body === 'blocky');
+  const parka = cfg.jacket === 'parka';
+  const hairG = buildHair(parka ? 'none' : cfg.hair, cfg.hairColor || '#4a2f1d', cfg.body === 'blocky');
+  if (parka) head.add(buildHood(cfg.jacketColor || '#3b7df0', cfg.body === 'blocky'));
   if (cfg.body === 'blocky') hairG.scale.setScalar(1.7 / 1.5);
   head.add(hairG);
   if (cfg.hat && cfg.hat !== 'none') {
     const hat = buildHat(cfg.hat, cfg.hatColor || '#e8433a');
-    if (cfg.hair && cfg.hair !== 'none') hat.position.y += (cfg.hair === 'afro' ? .45 : .08);
+    if (parka) hat.position.y += .2;
+    else if (cfg.hair && cfg.hair !== 'none') hat.position.y += (cfg.hair === 'afro' ? .45 : .08);
     if (cfg.body === 'blocky') { hat.scale.setScalar(1.15); hat.position.y += .12; }
     head.add(hat);
   }
