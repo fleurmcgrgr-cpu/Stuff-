@@ -71,13 +71,13 @@ function faceTexture(kind) {
   return t;
 }
 
-function shirtTexture(style, color) {
+function shirtTexture(style, color, boxy) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
   const g = cv.getContext('2d');
   g.fillStyle = color; g.fillRect(0, 0, 256, 256);
   const dark = 'rgba(0,0,0,.28)', light = 'rgba(255,255,255,.75)';
   // front of a capsule/lathe is at u = 0 (and wraps to u = 1), so front art is drawn at both edges
-  const front = f => { f(0); f(256); };
+  const front = f => { if (boxy) f(128); else { f(0); f(256); } };
   if (style === 'stripes') { g.fillStyle = light; for (let y = 20; y < 256; y += 44) g.fillRect(0, y, 256, 16); }
   if (style === 'logo') front(x => {
     g.save(); g.translate(x, 120); g.rotate(.2);
@@ -241,33 +241,32 @@ export function buildAvatar(cfg) {
   const root = new THREE.Group();
   const rig = new THREE.Group(); root.add(rig);
   const skin = std(cfg.skin), pants = std(cfg.pants), shoes = std(cfg.shoes || '#1b1b22');
-  const shirt = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .65, map: shirtTexture(cfg.shirtStyle, cfg.shirt) });
+  const shirt = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .65, map: shirtTexture(cfg.shirtStyle, cfg.shirt, cfg.body === 'blocky') });
   const legs = [], hands = [], arms = [];
   let head, headY, bodyY;
 
   if (cfg.body === 'blocky') {
-    // classic chunky-block figure, with real arms
+    // Plonk-style blocky: big chunky head, stubby body and legs, floating cube hands (not long arms)
     for (const s of [-1, 1]) {
-      const pivot = new THREE.Group(); pivot.position.set(s * .34, 1.6, 0);
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(.62, 1.4, .66), pants); leg.position.y = -.65;
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(.66, .3, .78), shoes); shoe.position.set(0, -1.45, .05);
+      const pivot = new THREE.Group(); pivot.position.set(s * .36, 1.15, 0);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(.6, .95, .62), pants); leg.position.y = -.45;
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(.72, .32, .9), shoes); shoe.position.set(0, -.98, .1);
       pivot.add(leg, shoe); rig.add(pivot); legs.push(pivot);
     }
-    bodyY = 2.4;
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.36, 1.6, .7), shirt); torso.position.y = bodyY; rig.add(torso);
+    bodyY = 1.85;
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.35, .9), shirt); torso.position.y = bodyY; rig.add(torso);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(1.5, .18, .95), pants); belt.position.y = bodyY - .62; rig.add(belt);
     for (const s of [-1, 1]) {
-      const pivot = new THREE.Group(); pivot.position.set(s * .98, 3.05, 0);
-      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(.56, .7, .62), shirt); sleeve.position.y = -.3;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(.52, .85, .58), skin); arm.position.y = -1.05;
-      pivot.add(sleeve, arm); rig.add(pivot); arms.push(pivot);
+      const h = new THREE.Mesh(new THREE.BoxGeometry(.46, .46, .46), skin); h.rotation.y = s * .3;
+      h.userData.base = new THREE.Vector3(s * 1.08, bodyY - .1, .1); h.position.copy(h.userData.base);
+      rig.add(h); hands.push(h);
     }
-    headY = 4.0;
+    headY = 3.45;
     head = new THREE.Group(); head.position.y = headY; rig.add(head);
-    head.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), skin));
-    const ft = faceTexture(cfg.face); ft.repeat.set(.34, .68); ft.offset.set(.08, .16);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshStandardMaterial({ map: ft, transparent: true, roughness: .6 }));
-    face.position.z = .752; head.add(face);
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(.6, .2, .5), skin); neck.position.y = 3.25; rig.add(neck);
+    head.add(new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 1.7), skin));
+    const ft = faceTexture(cfg.face); ft.repeat.set(.36, .72); ft.offset.set(.07, .14);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshStandardMaterial({ map: ft, transparent: true, roughness: .6 }));
+    face.position.z = .852; head.add(face);
   } else {
     const B = { classic: [1, 1, 1], chunky: [1.25, .95, 1.15], slim: [.78, 1.08, .8], tall: [.92, 1.18, .95], round: [1.45, .8, 1.3], tiny: [.85, .78, .85] }[cfg.body] || [1, 1, 1];
     const [bw, bh] = B;
@@ -296,10 +295,13 @@ export function buildAvatar(cfg) {
       rig.add(h); hands.push(h);
     }
   }
-  head.add(buildHair(cfg.hair, cfg.hairColor || '#4a2f1d', cfg.body === 'blocky'));
+  const hairG = buildHair(cfg.hair, cfg.hairColor || '#4a2f1d', cfg.body === 'blocky');
+  if (cfg.body === 'blocky') hairG.scale.setScalar(1.7 / 1.5);
+  head.add(hairG);
   if (cfg.hat && cfg.hat !== 'none') {
     const hat = buildHat(cfg.hat, cfg.hatColor || '#e8433a');
     if (cfg.hair && cfg.hair !== 'none') hat.position.y += (cfg.hair === 'afro' ? .45 : .08);
+    if (cfg.body === 'blocky') { hat.scale.setScalar(1.15); hat.position.y += .12; }
     head.add(hat);
   }
   const back = buildBack(cfg.back, cfg.shirt === '#1b1b22' ? '#e8433a' : cfg.hatColor || '#e8433a');
