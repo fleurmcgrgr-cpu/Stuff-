@@ -1,0 +1,61 @@
+name: Build Plonkverse for Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['plonkverse/**', 'plonkverse-desktop/**', '.github/workflows/plonkverse-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plonkverse-windows
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Copy the web game into the app
+        shell: bash
+        run: |
+          mkdir -p plonkverse-desktop/app
+          cp -r plonkverse/index.html plonkverse/style.css plonkverse/manifest.webmanifest plonkverse/js plonkverse/icons plonkverse-desktop/app/
+
+      - name: Build Windows installer + portable exe
+        working-directory: plonkverse-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis portable --publish never
+          dir dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Plonkverse-windows
+          path: |
+            plonkverse-desktop/dist/Plonkverse-Setup.exe
+            plonkverse-desktop/dist/Plonkverse-Portable.exe
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: plonkverse-windows
+          name: Plonkverse for Windows (latest build)
+          make_latest: false
+          files: |
+            plonkverse-desktop/dist/Plonkverse-Setup.exe
+            plonkverse-desktop/dist/Plonkverse-Portable.exe
+          body: |
+            **Plonkverse-Setup.exe** installs Plonkverse with a Start menu and desktop shortcut.
+            **Plonkverse-Portable.exe** runs straight away with no install.
+            Windows may say "Windows protected your PC" because the app isn't code-signed: click **More info → Run anyway**.
+            Built automatically from commit ${{ github.sha }}.
