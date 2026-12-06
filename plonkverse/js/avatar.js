@@ -359,17 +359,6 @@ export function buildAvatar(cfg) {
       rig.add(h); hands.push(h);
     }
   }
-  if (cfg.jacket === 'leather' && hands[1]) {
-    const clip = new THREE.Group();
-    const board = new THREE.Mesh(new THREE.BoxGeometry(.62, .82, .05), std('#8b5a2b'));
-    const paper = new THREE.Mesh(new THREE.BoxGeometry(.52, .66, .02), std('#f8f8f2')); paper.position.set(0, -.04, .035);
-    const metal = new THREE.Mesh(new THREE.BoxGeometry(.26, .1, .06), std('#c8c8d0', { metalness: .8, roughness: .3 })); metal.position.set(0, .37, .05);
-    for (let i = 0; i < 4; i++) { const line = new THREE.Mesh(new THREE.BoxGeometry(.38, .025, .01), std('#8a8aa0')); line.position.set(0, .18 - i * .14, .05); clip.add(line); }
-    const sig = new THREE.Mesh(new THREE.BoxGeometry(.3, .02, .01), std('#3b7df0')); sig.position.set(-.05, -.32, .05); sig.rotation.z = .2; clip.add(sig);
-    clip.add(board, paper, metal);
-    clip.position.set(.05, .1, .32); clip.rotation.set(-.35, -.3, 0);
-    hands[1].add(clip);
-  }
   const parka = cfg.jacket === 'parka';
   const hairG = buildHair(parka ? 'none' : cfg.hair, cfg.hairColor || '#4a2f1d', cfg.body === 'blocky');
   if (parka) head.add(buildHood(cfg.jacketColor || '#3b7df0', cfg.body === 'blocky'));
@@ -460,7 +449,7 @@ export const ITEM_INFO = {
     none: 'Just the shirt. Brave in this weather.',
     zip: 'A sleek zip-up jacket. Looks good, goes fast.',
     puffer: 'Puffy and quilted. Like wearing a cloud that owes you money.',
-    leather: 'A slick leather jacket with a diagonal zip. Comes with a clipboard and an overwhelming need to get someone, anyone, to sign something.',
+    leather: 'A slick leather jacket with a diagonal zip. Putting it on gives you an overwhelming need to get someone, anyone, to sign something. You don\'t know what. You just know it needs signing.',
     parka: 'Hood up, zipped all the way, only your eyes poking out. Mmmph mmmph! Fresh from a quiet little mountain town in Colorado, where wearers are known to get bonked a LOT. Luckily you respawn.',
   },
   hat: {

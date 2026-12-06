@@ -394,7 +394,7 @@ class App {
     const key = 'best_' + p.game.id; const best = store.get(key);
     const isBest = !best || p.time < best; if (isBest) store.set(key, p.time);
     $('winTitle').textContent = ['You win! 🎉', 'Plonktastic! 🏆', 'GG! ⭐'][Math.floor(Math.random() * 3)];
-    $('winText').textContent = `Time: ${p.time.toFixed(2)}s` + (isBest ? ' — new personal best!' : ` · best ${best.toFixed(2)}s`) + (this.avatarCfg.jacket === 'leather' ? ' · 📋 Signatures: still 0' : '');
+    $('winText').textContent = `Time: ${p.time.toFixed(2)}s` + (isBest ? ' — new personal best!' : ` · best ${best.toFixed(2)}s`) + (this.avatarCfg.jacket === 'leather' ? ' · ✍️ Things signed: 0. The urge remains.' : '');
     $('winPanel').classList.remove('hidden');
   }
   playUpdate(dt) {
@@ -426,7 +426,7 @@ class App {
       this.urge = (this.urge ?? 8) - dt;
       if (this.urge <= 0) {
         this.urge = 18 + Math.random() * 14;
-        const lines = ['📋 Hey! Wanna sign my petition?', '📋 Just need ONE signature…', '📋 It\'s for a good cause, I swear', '📋 Sign here, here, and initial here', '📋 Signatures collected: 0', '📋 The coin won\'t sign. Rude.', '📋 You feel an overwhelming urge to get someone to sign something'];
+        const lines = ['✍️ You feel an overwhelming urge to get someone to sign something', '✍️ Someone needs to sign something. You don\'t know what.', '✍️ The jacket hungers for a signature', '✍️ Would that coin sign something? Probably not.', '✍️ Sign… something… anything…', '✍️ The urge to collect a signature grows stronger'];
         toast(lines[Math.floor(Math.random() * lines.length)], 2200);
       }
     }
