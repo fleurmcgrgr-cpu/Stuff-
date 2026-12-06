@@ -6,8 +6,9 @@ import { Player, Input, followCamera } from './player.js';
 import { Studio } from './studio.js';
 import { FEATURED, level0, blankGame } from './games.js';
 import * as GH from './github.js';
+import { SafeChat } from './chat.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const DEFAULT_REPO = 'fleurmcgrgr-cpu/Stuff-'; // change this if your repo has a different name
 const $ = id => document.getElementById(id);
 const store = {
@@ -356,7 +357,7 @@ class App {
   play(game, { fromStudio = false } = {}) {
     if (this.mode === 'studio') this.studio.close();
     this.closeModal();
-    this.playing = { game, fromStudio, time: 0, coins: 0, done: false }; this.urge = 8;
+    this.playing = { game, fromStudio, time: 0, coins: 0, done: false };
     this.setScreen('playHud');
     this.world = new World(this.scene);
     this.world.load(game);
@@ -376,10 +377,36 @@ class App {
     $('winAgain').onclick = () => this.play(game, { fromStudio });
     $('winExit').onclick = () => this.exitPlay();
     toast(game.name, 1500);
+    if (this.chat) this.chat.dispose();
+    this.chat = new SafeChat({ menu: $('chatMenu'), button: $('chatBtn'), log: $('chatLog'), bubble: $('chatBubble') });
+    this.chat.lines = [{ who: 'Plonkverse', text: 'Tap 💬 Chat (or press /) to say something!' }]; this.chat.renderLog();
+    this.buildGameUi(game);
+    this.msgCooldown = new Map();
+  }
+  buildGameUi(game) {
+    const box = $('gameUi'); box.innerHTML = '';
+    this.uiEls = (game.ui || []).slice(0, 12).map(u => {
+      const el = document.createElement('div');
+      el.className = `gui pos-${u.pos || 'top'} size-${u.size || 'm'} bg-${u.bg || 'dark'}`;
+      el.style.color = /^#[0-9a-f]{6}$/i.test(u.color || '') ? u.color : '#ffffff';
+      box.appendChild(el);
+      return { u, el, last: '' };
+    });
+  }
+  updateGameUi() {
+    const p = this.playing; if (!this.uiEls) return;
+    for (const it of this.uiEls) {
+      const show = it.u.when === 'win' ? p.done : it.u.when === 'start' ? p.time < 5 : true;
+      it.el.style.display = show ? '' : 'none';
+      if (!show) continue;
+      const txt = String(it.u.text || '').replace(/\{coins\}/g, p.coins).replace(/\{total\}/g, this.totalCoins).replace(/\{time\}/g, p.time.toFixed(1) + 's').replace(/\{name\}/g, this.settings.name);
+      if (txt !== it.last) { it.el.textContent = txt; it.last = txt; }
+    }
   }
   exitPlay() {
     const p = this.playing; if (!p) return;
     this.player.dispose(); this.input.dispose(); this.world.clear(); this.scene.remove(this.world.root);
+    if (this.chat) { this.chat.dispose(); this.chat = null; } $('gameUi').innerHTML = ''; this.uiEls = null; $('chatBubble').classList.add('hidden');
     this.playing = null;
     if (p.fromStudio) { const g = this.myGames[p.game.id] || p.game; this.studio.open(g); }
     else this.showHub(this.hubTab || 'discover');
@@ -394,7 +421,7 @@ class App {
     const key = 'best_' + p.game.id; const best = store.get(key);
     const isBest = !best || p.time < best; if (isBest) store.set(key, p.time);
     $('winTitle').textContent = ['You win! 🎉', 'Plonktastic! 🏆', 'GG! ⭐'][Math.floor(Math.random() * 3)];
-    $('winText').textContent = `Time: ${p.time.toFixed(2)}s` + (isBest ? ' — new personal best!' : ` · best ${best.toFixed(2)}s`) + (this.avatarCfg.jacket === 'leather' ? ' · ✍️ Things signed: 0. The urge remains.' : '');
+    $('winText').textContent = `Time: ${p.time.toFixed(2)}s` + (isBest ? ' — new personal best!' : ` · best ${best.toFixed(2)}s`);
     $('winPanel').classList.remove('hidden');
   }
   playUpdate(dt) {
@@ -419,23 +446,22 @@ class App {
         if (cp.distanceTo(this.checkpoint) > 1) { this.checkpoint = cp; sfx('cp'); toast('✔ Checkpoint', 900); }
       }
       if (ev.type === 'bounce') sfx('bounce');
+      if (ev.type === 'message' && ev.part.d.a && ev.part.d.a.text) {
+        const now = performance.now(), last = this.msgCooldown.get(ev.part) || 0;
+        if (now - last > 2500) { toast(ev.part.d.a.text, 2600); sfx('cp'); }
+        this.msgCooldown.set(ev.part, now);
+      }
       if (ev.type === 'win') this.win();
     }
     this.player.events.length = 0;
-    if (this.avatarCfg.jacket === 'leather' && !p.done) {
-      this.urge = (this.urge ?? 8) - dt;
-      if (this.urge <= 0) {
-        this.urge = 18 + Math.random() * 14;
-        const lines = ['✍️ You feel an overwhelming urge to get someone to sign something', '✍️ Someone needs to sign something. You don\'t know what.', '✍️ The jacket hungers for a signature', '✍️ Would that coin sign something? Probably not.', '✍️ Sign… something… anything…', '✍️ The urge to collect a signature grows stronger'];
-        toast(lines[Math.floor(Math.random() * lines.length)], 2200);
-      }
-    }
     // deadly movers/spinners
     for (const P of this.world.parts) if (P.d.a && P.d.a.deadly && P.alive && this.player.resolve(P, new THREE.Vector3(this.player.pos.x, this.player.pos.y + 2.4, this.player.pos.z))) { sfx('die'); toast('Bonk!', 900); this.player.spawn(this.checkpoint); break; }
     followCamera(this.camera, this.player, this.input, dt, this.world);
     // keep shadow camera around the player
     const s = this.lights.sun; s.position.set(this.player.pos.x + 60, this.player.pos.y + 120, this.player.pos.z + 40); s.target.position.copy(this.player.pos);
     this.updateHud();
+    this.updateGameUi();
+    if (this.chat) this.chat.place(new THREE.Vector3(this.player.pos.x, this.player.pos.y + 6.2, this.player.pos.z), this.camera, innerWidth, innerHeight);
   }
 
   // ================= LOOP =================
@@ -458,6 +484,7 @@ class App {
   // Android back button: returns true if handled
   handleBack() {
     if (!$('modal').classList.contains('hidden')) { this.closeModal(); return true; }
+    if (this.mode === 'play' && !$('chatMenu').classList.contains('hidden')) { this.chat.close(); return true; }
     if (this.mode === 'play') { this.exitPlay(); return true; }
     if (this.mode === 'studio') { $('stExit').click(); return true; }
     if (this.hubTab && this.hubTab !== 'discover') { this.showHub('discover'); return true; }

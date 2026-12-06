@@ -11,7 +11,7 @@ function tree(parts, x, z, y = 0, k = 1) {
 function house(parts, x, z, ry, wall, roof) {
   const r = ry * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
   const at = (lx, ly, lz) => [x + lx * c + lz * s, ly, z - lx * s + lz * c];
-  parts.push(P('box', at(0, 5, 0), [14, 10, 12], wall, 'plastic', 'none', {}, ry));
+  parts.push(P('box', at(0, 5, 0), [14, 10, 12], wall, 'brick', 'none', {}, ry));
   parts.push(P('wedge', at(0, 12.5, 3), [14.6, 5, 6.3], roof, 'plastic', 'none', {}, ry));
   parts.push(P('wedge', at(0, 12.5, -3), [14.6, 5, 6.3], roof, 'plastic', 'none', {}, ry + 180));
   parts.push(P('box', at(0, 3, 6.05), [3.4, 6, .3], '#5a3825', 'wood', 'ghost', {}, ry));
@@ -52,20 +52,22 @@ export function neonObby() {
   parts.push(P('sphere', [0, y + 7, z - 46], [3, 3, 3], '#f8c537', 'metal', 'spin', { speed: 1 }));
   // a secret coin hidden under the start
   parts.push(P('cyl', [0, -2.4, 0], [2, .4, 2], '#f8c537', 'metal', 'coin'));
-  return { v: 1, id: 'feat-obby', name: 'Neon Obby', desc: 'Jump, dodge and bounce through a glowing obstacle course. Don\'t touch red!', author: 'Plonkverse', sky: '#1a1438', parts, rules: {} };
+  parts.push(P('box', [0, 2.5, -6], [.3, 4, .3], '#5ce1e6', 'neon', 'sign', { text: 'NEON OBBY\nDon\'t touch red!', color: '#5ce1e6' }));
+  return { v: 1, id: 'feat-obby', name: 'Neon Obby', desc: 'Jump, dodge and bounce through a glowing obstacle course. Don\'t touch red!', author: 'Plonkverse', sky: '#1a1438', parts, rules: {},
+    ui: [{ text: 'Reach the golden pad at the end!', pos: 'top', size: 'm', when: 'start', bg: 'dark', color: '#5ce1e6' }, { text: '🏆 {name} beat the Neon Obby in {time}!', pos: 'center', size: 'l', when: 'win', bg: 'dark', color: '#f8c537' }] };
 }
 
 export function coinRush() {
   seed = 42; const parts = [];
-  parts.push(P('cyl', [0, -1, 0], [130, 2, 130], '#59b85c'));
-  parts.push(P('cyl', [0, -2.5, 0], [136, 2, 136], '#d9b382'));
+  parts.push(P('cyl', [0, -1, 0], [130, 2, 130], '#59b85c', 'grass'));
+  parts.push(P('cyl', [0, -2.5, 0], [136, 2, 136], '#e6c98f', 'sand'));
   parts.push(P('box', [0, -4, 0], [600, 1, 600], '#3b7df0', 'glass', 'kill'));
   parts.push(P('cyl', [0, .2, 0], [6, .4, 6], '#f2f2f2', 'plastic', 'spawn'));
   for (let i = 0; i < 18; i++) { const a = rnd() * 6.28, r = 18 + rnd() * 40; tree(parts, Math.cos(a) * r, Math.sin(a) * r, 0, .8 + rnd() * .6); }
   parts.push(P('sphere', [30, 0, -20], [30, 18, 30], '#4ea551'));
   parts.push(P('sphere', [-32, 0, 22], [26, 14, 26], '#4ea551'));
-  parts.push(P('box', [-20, 6, -30], [10, 12, 10], '#a3a2a5'));
-  parts.push(P('wedge', [-20, 6, -16], [10, 12, 18], '#a3a2a5'));
+  parts.push(P('box', [-20, 6, -30], [10, 12, 10], '#a3a2a5', 'stone'));
+  parts.push(P('wedge', [-20, 6, -16], [10, 12, 18], '#a3a2a5', 'stone'));
   parts.push(P('cyl', [12, .4, 28], [5, .4, 5], '#ff5fb6', 'neon', 'bounce', { power: 75 }));
   parts.push(P('box', [12, 20, 38], [8, 1, 8], '#7b4dff'));
   parts.push(P('box', [0, .15, -45], [6, .3, 20], '#5ce1e6', 'neon', 'speed'));
@@ -73,12 +75,13 @@ export function coinRush() {
   const spots = [[0, 2, -12], [8, 2, -8], [-10, 2, 6], [20, 2, 10], [-25, 2, -8], [30, 11, -20], [-32, 9, 22], [-20, 14, -30], [12, 23, 38],
     [0, 2, -40], [0, 2, -50], [45, 2, -10], [-45, 2, -30], [50, 2, 35], [-50, 2, 40], [40, 18, 30], [0, 2, 55], [25, 2, -50], [-15, 2, 45], [-55, 2, 0]];
   for (const s of spots) parts.push(P('cyl', s, [2.2, .4, 2.2], '#f8c537', 'metal', 'coin'));
-  return { v: 1, id: 'feat-coins', name: 'Coin Rush', desc: 'Grab all 20 coins on the island as fast as you can.', author: 'Plonkverse', sky: '#8fd3ff', parts, rules: { winOnAllCoins: true } };
+  return { v: 1, id: 'feat-coins', name: 'Coin Rush', desc: 'Grab all 20 coins on the island as fast as you can.', author: 'Plonkverse', sky: '#8fd3ff', parts, rules: { winOnAllCoins: true },
+    ui: [{ text: 'Find all {total} coins! 🪙', pos: 'top', size: 'l', when: 'start', bg: 'dark', color: '#f8c537' }, { text: 'All coins in {time}! 🎉', pos: 'center', size: 'l', when: 'win', bg: 'dark', color: '#ffffff' }] };
 }
 
 export function skyTower() {
   seed = 9; const parts = [];
-  parts.push(P('cyl', [0, -1, 0], [80, 2, 80], '#a3a2a5'));
+  parts.push(P('cyl', [0, -1, 0], [80, 2, 80], '#a3a2a5', 'concrete'));
   parts.push(P('cyl', [0, 70, 0], [10, 144, 10], '#f2f2f2', 'metal'));
   parts.push(P('cyl', [0, .2, 20], [5, .4, 5], '#3b7df0', 'neon', 'spawn'));
   const colors = ['#e8433a', '#ff7a3d', '#f8c537', '#59e08a', '#5ce1e6', '#3b7df0', '#7b4dff', '#ff5fb6'];
@@ -91,7 +94,7 @@ export function skyTower() {
     if (i % 15 === 14) b = 'checkpoint';
     else if (i % 11 === 7) { b = 'move'; at = { axis: 'y', dist: 3, speed: 1 }; }
     else if (i === 30) { b = 'bounce'; at = { power: 55 }; }
-    parts.push(P(i % 4 === 3 ? 'cyl' : 'box', [x, y, z], [5, 1, 5], colors[i % 8], b === 'checkpoint' ? 'neon' : 'plastic', b, at, a * 57.3));
+    parts.push(P(i % 4 === 3 ? 'cyl' : 'box', [x, y, z], [5, 1, 5], colors[i % 8], b === 'checkpoint' ? 'neon' : 'studs', b, at, a * 57.3));
   }
   parts.push(P('cyl', [0, y + 3, 0], [16, 1, 16], '#f8c537', 'metal'));
   parts.push(P('cyl', [0, y + 3.6, 0], [6, .2, 6], '#f8c537', 'neon', 'win'));
@@ -100,10 +103,14 @@ export function skyTower() {
 
 export function sunsetPlaza() {
   seed = 3; const parts = [];
-  parts.push(P('box', [0, -1, 0], [220, 2, 220], '#6ab04c'));
-  parts.push(P('box', [0, .05, 0], [16, .1, 220], '#4b4b55'));
-  parts.push(P('box', [0, .05, 0], [220, .1, 16], '#4b4b55'));
-  parts.push(P('cyl', [0, .2, 0], [30, .4, 30], '#d9b382'));
+  parts.push(P('box', [0, -1, 0], [220, 2, 220], '#6ab04c', 'grass'));
+  parts.push(P('box', [0, .05, 0], [16, .1, 220], '#6b6b75', 'concrete'));
+  parts.push(P('box', [0, .05, 0], [220, .1, 16], '#6b6b75', 'concrete'));
+  parts.push(P('cyl', [0, .2, 0], [30, .4, 30], '#e8d6b0', 'tiles'));
+  parts.push(P('box', [0, 9, 0], [.3, .3, .3], '#ffffff', 'neon', 'sign', { text: 'Welcome to Sunset Plaza!', color: '#ffd36b' }));
+  parts.push(P('box', [38.2, 7.5, 30], [1.6, 15, 1.6], '#a3a2a5', 'truss', 'climb'));
+  parts.push(P('box', [38.2, 16.5, 30], [.2, .2, .2], '#ffffff', 'neon', 'sign', { text: 'Climb me!', color: '#ffffff' }));
+  parts.push(P('cyl', [-60, .35, 36], [6, .1, 6], '#bfe9ff', 'neon', 'message', { text: '⚠ Careful — the pond is slippery!' }));
   parts.push(P('box', [0, .4, 10], [4, .2, 4], '#f2f2f2', 'plastic', 'spawn'));
   // fountain
   parts.push(P('cyl', [0, 1, 0], [12, 2, 12], '#a3a2a5'));
@@ -122,8 +129,10 @@ export function sunsetPlaza() {
   parts.push(P('box', [45, 7.5, -88], [6, 1, 6], '#f8c537'));
   // frozen pond
   parts.push(P('cyl', [-60, .1, 60], [40, .4, 40], '#bfe9ff', 'ice'));
+  parts.push(P('box', [-60, .2, -60], [20, .2, 20], '#3a2a2a', 'lava', 'kill'));
+  parts.push(P('box', [-60, 6, -48], [.2, .2, .2], '#ffffff', 'neon', 'sign', { text: 'Do NOT touch the lava', color: '#ff7a3d' }));
   // speed loop road
-  parts.push(P('box', [-60, .15, -60], [8, .2, 40], '#5ce1e6', 'neon', 'speed'));
+  parts.push(P('box', [-40, .15, -60], [8, .2, 40], '#5ce1e6', 'neon', 'speed'));
   // benches
   for (const [x, z] of [[18, 18], [-18, 18], [18, -18], [-18, -18]]) {
     parts.push(P('box', [x, 1.2, z], [6, .4, 2], '#8b5a2b', 'wood'));

@@ -71,6 +71,11 @@
     <div class="hud-title" id="hudTitle"></div>
     <div class="hud-stats"><span id="hudCoins"></span><span id="hudTime">0.0s</span></div>
   </div>
+  <div id="gameUi"></div>
+  <div id="chatLog"></div>
+  <div id="chatBubble" class="bubble hidden"></div>
+  <button id="chatBtn" class="btn small" title="Chat (/)">💬 Chat</button>
+  <div id="chatMenu" class="chat-menu hidden"></div>
   <div id="toast" class="toast"></div>
   <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
   <button id="jumpBtn">⤒</button>
@@ -90,7 +95,8 @@
     <button class="btn small" id="stExit">←</button>
     <input id="stName" class="st-name" maxlength="40">
     <button class="btn small" id="stUndo" title="Undo (Ctrl+Z)">↶</button>
-    <button class="btn small" id="stSettings">⚙</button>
+    <button class="btn small" id="stSettings" title="Game settings">⚙</button>
+    <button class="btn small" id="stUi" title="Game UI (on-screen text)">🖼</button>
     <button class="btn small" id="stTest">▶<span class="lbl"> Test</span></button>
     <button class="btn small" id="stSave">💾</button>
     <button class="btn small accent" id="stPublish">🚀<span class="lbl"> Publish</span></button>

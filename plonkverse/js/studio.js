@@ -3,6 +3,7 @@ import * as THREE from './three.module.min.js';
 import { World, defaultPart, newId, PALETTE, MATERIALS, BEHAVIOURS, SHAPES } from './engine.js';
 
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SNAP = 0.5;
 const snap = v => Math.round(v / SNAP) * SNAP;
 
@@ -57,6 +58,7 @@ export class Studio {
     $('stExit').onclick = () => { this.save(false); this.close(); this.app.showHub('create'); };
     $('stPublish').onclick = () => { this.save(false); this.app.publish(this.game); };
     $('stSettings').onclick = () => this.gameSettings();
+    $('stUi').onclick = () => this.uiEditor();
     window.addEventListener('keydown', e => {
       if (!this.active || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); return this.undo(); }
@@ -100,6 +102,32 @@ export class Studio {
     $('gsSky').oninput = e => { g.sky = e.target.value; this.world.applySky(g.sky); };
     $('gsOk').onclick = () => { g.desc = $('gsDesc').value; g.rules = Object.assign(g.rules || {}, { winOnAllCoins: $('gsCoins').checked, hangout: $('gsHang').checked }); this.dirty = true; this.app.closeModal(); };
     $('gsExport').onclick = () => this.app.exportGame(g);
+  }
+
+  // ---------- game UI (on-screen text) ----------
+  uiEditor() {
+    const g = this.game; g.ui ||= [];
+    const POS = { tl: 'Top left', top: 'Top', tr: 'Top right', left: 'Left', center: 'Centre', right: 'Right', bl: 'Bottom left', bottom: 'Bottom', br: 'Bottom right' };
+    const row = (u, i) => `<div class="card" style="background:var(--panel2);margin-bottom:8px;padding:10px">
+      <textarea data-i="${i}" data-f="text" rows="2" maxlength="160" style="width:100%">${esc(u.text)}</textarea>
+      <div class="props-row" style="margin-top:6px">
+        <select data-i="${i}" data-f="pos">${Object.entries(POS).map(([k, v]) => `<option value="${k}" ${u.pos === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <select data-i="${i}" data-f="size">${['s', 'm', 'l', 'xl'].map(k => `<option value="${k}" ${u.size === k ? 'selected' : ''}>${{ s: 'Small', m: 'Medium', l: 'Large', xl: 'Huge' }[k]}</option>`).join('')}</select>
+        <select data-i="${i}" data-f="when">${[['always', 'Always'], ['start', 'First 5 seconds'], ['win', 'When you win']].map(([k, v]) => `<option value="${k}" ${u.when === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <select data-i="${i}" data-f="bg">${[['dark', 'Dark box'], ['light', 'Light box'], ['none', 'No box']].map(([k, v]) => `<option value="${k}" ${u.bg === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <input type="color" data-i="${i}" data-f="color" value="${u.color || '#ffffff'}" title="Text colour">
+        <button class="pbtn" data-del="${i}" style="background:var(--bad)">🗑</button>
+      </div></div>`;
+    const draw = () => {
+      this.app.modal(`<h2>🖼 Game UI</h2><p class="muted small">On-screen text for your game. Use <b>{coins}</b>, <b>{total}</b>, <b>{time}</b> and <b>{name}</b> to show live values.</p>
+        <div class="form" id="uiList">${g.ui.map(row).join('') || '<p class="muted">No UI yet.</p>'}</div>
+        <button class="btn" id="uiAdd">＋ Add text</button> <button class="btn accent" id="uiDone">Done</button>`);
+      $('uiAdd').onclick = () => { g.ui.push({ text: 'Coins: {coins}/{total}', pos: 'top', size: 'm', when: 'always', bg: 'dark', color: '#ffffff' }); this.dirty = true; draw(); };
+      $('uiDone').onclick = () => this.app.closeModal();
+      $('uiList').querySelectorAll('[data-f]').forEach(el => el.oninput = el.onchange = () => { g.ui[+el.dataset.i][el.dataset.f] = el.value; this.dirty = true; });
+      $('uiList').querySelectorAll('[data-del]').forEach(el => el.onclick = () => { g.ui.splice(+el.dataset.del, 1); this.dirty = true; draw(); });
+    };
+    draw();
   }
 
   // ---------- selection & properties ----------
@@ -174,11 +202,13 @@ export class Studio {
     if (d.b === 'move') h = `<h4>Mover</h4><select data-ak="axis">${['x', 'y', 'z'].map(x => `<option ${x === (a.axis || 'x') ? 'selected' : ''}>${x}</option>`).join('')}</select>${num('dist', 'Distance', 8, 1, 60, 1)}${num('speed', 'Speed', 1, .1, 4, .1)}`;
     if (d.b === 'spin') h = `<h4>Spinner</h4>${num('speed', 'Speed', 1, -4, 4, .1)}`;
     if (d.b === 'bounce') h = `<h4>Bounce</h4>${num('power', 'Power', 70, 20, 160, 5)}`;
+    if (d.b === 'sign') h = `<h4>Sign text</h4><textarea data-ak="text" rows="2" maxlength="120" style="width:100%;border-radius:8px;background:#100e24;color:#fff;border:1px solid var(--panel2);padding:6px" placeholder="Welcome to my game!">${esc(a.text || '')}</textarea><label class="props-row" style="margin-top:6px">Text colour <input type="color" data-ak="color" value="${a.color || '#ffffff'}"></label>`;
+    if (d.b === 'message') h = `<h4>Message (shown when touched)</h4><textarea data-ak="text" rows="2" maxlength="120" style="width:100%;border-radius:8px;background:#100e24;color:#fff;border:1px solid var(--panel2);padding:6px" placeholder="You found the secret room!">${esc(a.text || '')}</textarea>`;
     if (d.b === 'move' || d.b === 'spin') h += `<label class="props-row" style="margin-top:6px"><input type="checkbox" data-ak="deadly" ${a.deadly ? 'checked' : ''}> Deadly (kills on touch)</label>`;
     ex.innerHTML = h;
     ex.querySelectorAll('[data-ak]').forEach(inp => inp.onchange = () => {
       this.snapshot();
-      a[inp.dataset.ak] = inp.type === 'checkbox' ? inp.checked : inp.tagName === 'SELECT' ? inp.value : +inp.value;
+      a[inp.dataset.ak] = inp.type === 'checkbox' ? inp.checked : (inp.tagName === 'SELECT' || inp.tagName === 'TEXTAREA' || inp.type === 'color') ? inp.value : +inp.value;
       this.changed(d, false);
     });
   }
@@ -253,7 +283,7 @@ export class Studio {
     const r = this.app.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.app.camera);
-    const hits = this.raycaster.intersectObjects(this.world.root.children, false);
+    const hits = this.raycaster.intersectObjects(this.world.root.children.filter(o => o.isMesh), false);
     if (hits.length) return hits[0];
     // fall back to the y=0 plane so you can always build
     const pt = new THREE.Vector3();

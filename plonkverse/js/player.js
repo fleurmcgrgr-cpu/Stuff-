@@ -105,12 +105,13 @@ export class Player {
     this.coyote -= dt;
     if (this.grounded) this.coyote = .1;
     if (input.jump() && this.coyote > 0) { this.vel.y = JUMP; this.coyote = 0; this.grounded = false; }
-    this.vel.y -= GRAV * dt;
+    if (this.onClimb) this.vel.y = (Math.abs(mv.x) + Math.abs(mv.z) > .1 || input.jump()) ? 15 : 0; // climb trusses/ladders (hold on when idle)
+    else this.vel.y -= GRAV * dt;
     if (this.vel.y < -140) this.vel.y = -140;
 
     // integrate in sub-steps to avoid tunnelling
     const steps = Math.ceil(Math.max(Math.abs(this.vel.y), Math.hypot(this.vel.x, this.vel.z)) * dt / .4) || 1;
-    this.grounded = false; this.ground = null;
+    this.grounded = false; this.ground = null; this.onClimb = false;
     for (let i = 0; i < steps; i++) {
       this.pos.addScaledVector(this.vel, dt / steps);
       this.collide(world);
@@ -147,6 +148,8 @@ export class Player {
       else if (b === 'checkpoint') this.events.push({ type: 'checkpoint', part: P });
       else if (b === 'win') this.events.push({ type: 'win', part: P });
       else if (b === 'speed') { this.speedBoost = 3; this.events.push({ type: 'speed', part: P }); }
+      else if (b === 'message') this.events.push({ type: 'message', part: P });
+      if (b === 'climb' && !up) this.onClimb = true;
     }
   }
 
@@ -199,7 +202,7 @@ export function followCamera(cam, player, input, dt, world) {
   let dist = input.dist;
   if (world) { // don't let walls block the view
     ray.set(target, dir); ray.far = dist;
-    const hit = ray.intersectObjects(world.root.children, false).find(h => { const b = h.object.userData.part.b; return b !== 'coin' && h.object.userData.part.m !== 'glass'; });
+    const hit = ray.intersectObjects(world.root.children.filter(o => o.isMesh), false).find(h => { const b = h.object.userData.part.b; return b !== 'coin' && h.object.userData.part.m !== 'glass'; });
     if (hit) dist = Math.max(1.5, hit.distance - .6);
   }
   const want = dir.multiplyScalar(dist).add(target);

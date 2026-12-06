@@ -117,3 +117,27 @@ body.touch #joyBase,body.touch #jumpBtn{display:block}
 .seg button.on{background:var(--panel2);color:var(--text)}
 .modal .gthumb{aspect-ratio:16/9;background:#333 center/cover}
 .item-info{margin:6px 2px 0;font-size:.8rem;color:var(--muted);font-style:italic;line-height:1.35}
+
+/* game UI made in Studio */
+#gameUi{position:absolute;inset:0;pointer-events:none}
+.gui{position:absolute;font-weight:900;padding:6px 12px;border-radius:12px;max-width:80%;text-align:center;white-space:pre-wrap;text-shadow:0 2px 6px rgba(0,0,0,.5)}
+.gui.bg-dark{background:rgba(10,8,30,.6)} .gui.bg-light{background:rgba(255,255,255,.75);text-shadow:none} .gui.bg-none{background:none}
+.gui.size-s{font-size:.85rem} .gui.size-m{font-size:1.1rem} .gui.size-l{font-size:1.6rem} .gui.size-xl{font-size:2.4rem}
+.gui.pos-tl{left:12px;top:calc(60px + var(--safe-t))} .gui.pos-top{left:50%;top:calc(60px + var(--safe-t));transform:translateX(-50%)} .gui.pos-tr{right:12px;top:calc(60px + var(--safe-t))}
+.gui.pos-left{left:12px;top:50%;transform:translateY(-50%)} .gui.pos-center{left:50%;top:42%;transform:translate(-50%,-50%)} .gui.pos-right{right:12px;top:50%;transform:translateY(-50%)}
+.gui.pos-bl{left:12px;bottom:calc(150px + var(--safe-b))} .gui.pos-bottom{left:50%;bottom:calc(150px + var(--safe-b));transform:translateX(-50%)} .gui.pos-br{right:12px;bottom:calc(150px + var(--safe-b))}
+
+/* safe chat */
+#chatBtn{position:absolute;left:8px;top:calc(52px + var(--safe-t))}
+#chatLog{position:absolute;left:8px;top:calc(92px + var(--safe-t));max-width:min(320px,60%);font-size:.82rem;pointer-events:none}
+#chatLog div{background:rgba(0,0,0,.4);padding:3px 8px;border-radius:7px;margin-bottom:3px;width:fit-content}
+.chat-menu{position:absolute;left:8px;top:calc(92px + var(--safe-t));width:220px;max-height:55%;overflow:auto;background:rgba(31,28,63,.96);border-radius:12px;padding:6px;z-index:20}
+.chat-menu button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--text);padding:9px 10px;border-radius:8px;font-weight:700;font-size:.9rem;cursor:pointer}
+.chat-menu button:hover{background:var(--panel2)}
+.chat-head{font-weight:900;color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;padding:4px 10px}
+.chat-back{color:var(--accent)!important}
+.bubble{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#1b1b22;font-weight:800;padding:7px 12px;border-radius:14px;max-width:220px;text-align:center;pointer-events:none;font-size:.95rem;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);border:8px solid transparent;border-top-color:#fff;border-bottom:0}
+#uiList select,#uiList input[type=color]{display:inline-block!important;width:auto!important;margin:4px 4px 0 0!important;padding:6px!important}
+#uiList input[type=color]{width:44px!important;height:34px;vertical-align:middle}
+#uiList .props-row{align-items:center}

@@ -7,7 +7,7 @@ export const AVATAR_OPTIONS = {
   hair: ['none', 'short', 'spiky', 'long', 'ponytail', 'bob', 'afro', 'curly', 'buns', 'mohawk'],
   shirtStyle: ['plain', 'stripes', 'logo', 'tie', 'hoodie'],
   jacket: ['none', 'zip', 'puffer', 'parka', 'leather'],
-  hat: ['none', 'cap', 'tophat', 'crown', 'antenna', 'halo', 'cone', 'headphones', 'beanie', 'horns'],
+  hat: ['none', 'cap', 'tophat', 'crown', 'antenna', 'halo', 'cone', 'headphones', 'beanie', 'horns', 'party', 'chef', 'viking', 'flower'],
   back: ['none', 'backpack', 'cape', 'jetpack', 'wings'],
   secretHats: ['plonksun', 'pord'],
 };
@@ -243,6 +243,32 @@ function buildHat(kind, color) {
       for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.ConeGeometry(.16, .7, 12), m); h.position.set(s * .5, .25, 0); h.rotation.z = -s * .45; g.add(h); }
       g.position.y = .7; break;
     }
+    case 'party': {
+      const c = new THREE.Mesh(new THREE.ConeGeometry(.5, 1.2, 24), std(color)); c.position.y = .5;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 8), std('#f8c537')); pom.position.y = 1.12;
+      for (let i = 0; i < 3; i++) { const band = new THREE.Mesh(new THREE.TorusGeometry(.4 - i * .12, .03, 6, 24), std('#ffffff')); band.rotation.x = Math.PI / 2; band.position.y = .15 + i * .3; g.add(band); }
+      g.add(c, pom); g.position.set(.15, .85, 0); g.rotation.z = -.15; break;
+    }
+    case 'chef': {
+      const white = std('#f7f7f2');
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(.75, .75, .35, 24), white);
+      g.add(band);
+      for (let i = 0; i < 5; i++) { const puff = new THREE.Mesh(new THREE.SphereGeometry(.42, 14, 10), white); const a = i / 5 * Math.PI * 2; puff.position.set(Math.cos(a) * .35, .5, Math.sin(a) * .35); g.add(puff); }
+      const top = new THREE.Mesh(new THREE.SphereGeometry(.45, 14, 10), white); top.position.y = .7; g.add(top);
+      g.position.y = .8; break;
+    }
+    case 'viking': {
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(1.0, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), std('#a3a2a5', { metalness: .7, roughness: .35 })); helm.scale.set(1.04, .7, 1.02);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.0, .07, 8, 28), std('#8b5a2b')); rim.rotation.x = Math.PI / 2;
+      g.add(helm, rim);
+      for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.ConeGeometry(.15, .8, 10), std('#f2ead8')); h.position.set(s * .95, .35, 0); h.rotation.z = -s * 1.0; g.add(h); }
+      g.position.y = .3; break;
+    }
+    case 'flower': {
+      const center = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), std('#f8c537')); g.add(center);
+      for (let i = 0; i < 6; i++) { const pet = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), std(color)); const a = i / 6 * Math.PI * 2; pet.position.set(Math.cos(a) * .2, Math.sin(a) * .2, 0); pet.scale.set(1.2, .8, .5); g.add(pet); }
+      g.position.set(.6, .55, .55); g.rotation.y = .7; break;
+    }
     case 'plonksun': { // secret
       const sun = new THREE.Mesh(new THREE.IcosahedronGeometry(.45, 1), std('#ffcc33', { emissive: new THREE.Color('#ff9900'), emissiveIntensity: 1.6, flatShading: true }));
       g.add(sun);
@@ -463,6 +489,10 @@ export const ITEM_INFO = {
     headphones: 'Listening to the Plonkverse soundtrack (it\'s just beeps).',
     beanie: 'Warm and fuzzy. Pom-pom included.',
     horns: 'A little bit mischievous.',
+    party: 'It\'s always somebody\'s birthday somewhere in the Plonkverse.',
+    chef: 'Cooks up the spiciest obbies in town.',
+    viking: 'Horned and fearless. Raids the snack table.',
+    flower: 'A little flower tucked behind your ear. Smells like victory.',
     plonksun: 'SECRET: The legendary Plonk Sun. It is the hottest third temperature.',
     pord: 'SECRET: Measures the temperature in pords. It\'s always 3 pords.',
   },
