@@ -356,7 +356,7 @@ class App {
   play(game, { fromStudio = false } = {}) {
     if (this.mode === 'studio') this.studio.close();
     this.closeModal();
-    this.playing = { game, fromStudio, time: 0, coins: 0, done: false };
+    this.playing = { game, fromStudio, time: 0, coins: 0, done: false }; this.urge = 8;
     this.setScreen('playHud');
     this.world = new World(this.scene);
     this.world.load(game);
@@ -394,7 +394,7 @@ class App {
     const key = 'best_' + p.game.id; const best = store.get(key);
     const isBest = !best || p.time < best; if (isBest) store.set(key, p.time);
     $('winTitle').textContent = ['You win! 🎉', 'Plonktastic! 🏆', 'GG! ⭐'][Math.floor(Math.random() * 3)];
-    $('winText').textContent = `Time: ${p.time.toFixed(2)}s` + (isBest ? ' — new personal best!' : ` · best ${best.toFixed(2)}s`);
+    $('winText').textContent = `Time: ${p.time.toFixed(2)}s` + (isBest ? ' — new personal best!' : ` · best ${best.toFixed(2)}s`) + (this.avatarCfg.jacket === 'leather' ? ' · 📋 Signatures: still 0' : '');
     $('winPanel').classList.remove('hidden');
   }
   playUpdate(dt) {
@@ -422,6 +422,14 @@ class App {
       if (ev.type === 'win') this.win();
     }
     this.player.events.length = 0;
+    if (this.avatarCfg.jacket === 'leather' && !p.done) {
+      this.urge = (this.urge ?? 8) - dt;
+      if (this.urge <= 0) {
+        this.urge = 18 + Math.random() * 14;
+        const lines = ['📋 Hey! Wanna sign my petition?', '📋 Just need ONE signature…', '📋 It\'s for a good cause, I swear', '📋 Sign here, here, and initial here', '📋 Signatures collected: 0', '📋 The coin won\'t sign. Rude.', '📋 You feel an overwhelming urge to get someone to sign something'];
+        toast(lines[Math.floor(Math.random() * lines.length)], 2200);
+      }
+    }
     // deadly movers/spinners
     for (const P of this.world.parts) if (P.d.a && P.d.a.deadly && P.alive && this.player.resolve(P, new THREE.Vector3(this.player.pos.x, this.player.pos.y + 2.4, this.player.pos.z))) { sfx('die'); toast('Bonk!', 900); this.player.spawn(this.checkpoint); break; }
     followCamera(this.camera, this.player, this.input, dt, this.world);

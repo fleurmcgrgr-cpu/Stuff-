@@ -6,7 +6,7 @@ export const AVATAR_OPTIONS = {
   face: ['smile', 'grin', 'happy', 'cool', 'wink', 'tongue', 'shock', 'angry', 'robot', 'sleepy', 'cat', 'derp'],
   hair: ['none', 'short', 'spiky', 'long', 'ponytail', 'bob', 'afro', 'curly', 'buns', 'mohawk'],
   shirtStyle: ['plain', 'stripes', 'logo', 'tie', 'hoodie'],
-  jacket: ['none', 'zip', 'puffer', 'parka'],
+  jacket: ['none', 'zip', 'puffer', 'parka', 'leather'],
   hat: ['none', 'cap', 'tophat', 'crown', 'antenna', 'halo', 'cone', 'headphones', 'beanie', 'horns'],
   back: ['none', 'backpack', 'cape', 'jetpack', 'wings'],
   secretHats: ['plonksun', 'pord'],
@@ -102,6 +102,17 @@ function jacketTexture(kind, color, boxy) {
   const g = cv.getContext('2d');
   g.fillStyle = color; g.fillRect(0, 0, 256, 256);
   const dark = 'rgba(0,0,0,.22)', shine = 'rgba(255,255,255,.14)';
+  if (kind === 'leather') {
+    const front2 = f => { if (boxy) f(128); else { f(0); f(256); } };
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * .08})`; g.fillRect(Math.random() * 256, Math.random() * 256, 3, 2); }
+    front2(x => {
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.moveTo(x - 40, 0); g.lineTo(x - 4, 0); g.lineTo(x + 30, 90); g.lineTo(x + 6, 90); g.fill(); // lapel
+      g.strokeStyle = '#d8d8e0'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 20, 10); g.lineTo(x + 18, 120); g.lineTo(x + 18, 256); g.stroke(); // diagonal zip
+      g.fillStyle = '#d8d8e0'; g.fillRect(x - 60, 150, 26, 4); g.fillRect(x + 40, 150, 26, 4); // pocket zips
+    });
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, 232, 256, 24); // waistband
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
   if (kind !== 'zip') for (let y = 0; y < 256; y += kind === 'puffer' ? 42 : 64) { g.fillStyle = dark; g.fillRect(0, y, 256, 5); g.fillStyle = shine; g.fillRect(0, y + 10, 256, 10); }
   const front = f => { if (boxy) f(128); else { f(0); f(256); } };
   front(x => {
@@ -299,8 +310,8 @@ export function buildAvatar(cfg) {
     bodyY = 1.85;
     const torso = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.35, .9), shirt); torso.position.y = bodyY; rig.add(torso);
     if (cfg.jacket && cfg.jacket !== 'none') {
-      const puff = cfg.jacket === 'zip' ? 1.05 : 1.12;
-      const jk = new THREE.Mesh(torso.geometry, new THREE.MeshStandardMaterial({ color: '#fff', roughness: .85, map: jacketTexture(cfg.jacket, cfg.jacketColor || '#3b7df0', true) }));
+      const puff = cfg.jacket === 'zip' || cfg.jacket === 'leather' ? 1.05 : 1.12;
+      const jk = new THREE.Mesh(torso.geometry, new THREE.MeshStandardMaterial({ color: '#fff', roughness: cfg.jacket === 'leather' ? .32 : .85, metalness: cfg.jacket === 'leather' ? .15 : 0, map: jacketTexture(cfg.jacket, cfg.jacketColor || '#3b7df0', true) }));
       jk.position.copy(torso.position); jk.scale.set(puff, cfg.jacket === 'parka' ? 1.1 : 1.02, puff); rig.add(jk);
     }
     const belt = new THREE.Mesh(new THREE.BoxGeometry(1.5, .18, .95), pants); belt.position.y = bodyY - .62; rig.add(belt);
@@ -332,8 +343,8 @@ export function buildAvatar(cfg) {
     else { body = new THREE.Mesh(new THREE.CapsuleGeometry(.62 * bw, bodyH, 8, 18), shirt); body.scale.z = .82; }
     body.position.y = bodyY; rig.add(body);
     if (cfg.jacket && cfg.jacket !== 'none') {
-      const puff = cfg.jacket === 'zip' ? 1.06 : 1.13;
-      const jk = new THREE.Mesh(body.geometry, new THREE.MeshStandardMaterial({ color: '#fff', roughness: .85, map: jacketTexture(cfg.jacket, cfg.jacketColor || '#3b7df0', false) }));
+      const puff = cfg.jacket === 'zip' || cfg.jacket === 'leather' ? 1.06 : 1.13;
+      const jk = new THREE.Mesh(body.geometry, new THREE.MeshStandardMaterial({ color: '#fff', roughness: cfg.jacket === 'leather' ? .32 : .85, metalness: cfg.jacket === 'leather' ? .15 : 0, map: jacketTexture(cfg.jacket, cfg.jacketColor || '#3b7df0', false) }));
       jk.position.copy(body.position); jk.scale.copy(body.scale).multiply(new THREE.Vector3(puff, cfg.jacket === 'parka' ? 1.08 : 1.02, puff)); rig.add(jk);
     }
     if (cfg.body !== 'round') { const belt = new THREE.Mesh(new THREE.CylinderGeometry(.63 * bw, .63 * bw, .16, 20), pants); belt.scale.z = .82; belt.position.y = bodyY - bodyH / 2 - .02; rig.add(belt); }
@@ -347,6 +358,17 @@ export function buildAvatar(cfg) {
       h.userData.base = new THREE.Vector3(s * ((cfg.body === 'round' ? 1.05 : .95 * bw) + .22), bodyY - .15, .1); h.position.copy(h.userData.base);
       rig.add(h); hands.push(h);
     }
+  }
+  if (cfg.jacket === 'leather' && hands[1]) {
+    const clip = new THREE.Group();
+    const board = new THREE.Mesh(new THREE.BoxGeometry(.62, .82, .05), std('#8b5a2b'));
+    const paper = new THREE.Mesh(new THREE.BoxGeometry(.52, .66, .02), std('#f8f8f2')); paper.position.set(0, -.04, .035);
+    const metal = new THREE.Mesh(new THREE.BoxGeometry(.26, .1, .06), std('#c8c8d0', { metalness: .8, roughness: .3 })); metal.position.set(0, .37, .05);
+    for (let i = 0; i < 4; i++) { const line = new THREE.Mesh(new THREE.BoxGeometry(.38, .025, .01), std('#8a8aa0')); line.position.set(0, .18 - i * .14, .05); clip.add(line); }
+    const sig = new THREE.Mesh(new THREE.BoxGeometry(.3, .02, .01), std('#3b7df0')); sig.position.set(-.05, -.32, .05); sig.rotation.z = .2; clip.add(sig);
+    clip.add(board, paper, metal);
+    clip.position.set(.05, .1, .32); clip.rotation.set(-.35, -.3, 0);
+    hands[1].add(clip);
   }
   const parka = cfg.jacket === 'parka';
   const hairG = buildHair(parka ? 'none' : cfg.hair, cfg.hairColor || '#4a2f1d', cfg.body === 'blocky');
@@ -438,6 +460,7 @@ export const ITEM_INFO = {
     none: 'Just the shirt. Brave in this weather.',
     zip: 'A sleek zip-up jacket. Looks good, goes fast.',
     puffer: 'Puffy and quilted. Like wearing a cloud that owes you money.',
+    leather: 'A slick leather jacket with a diagonal zip. Comes with a clipboard and an overwhelming need to get someone, anyone, to sign something.',
     parka: 'Hood up, zipped all the way, only your eyes poking out. Mmmph mmmph! Fresh from a quiet little mountain town in Colorado, where wearers are known to get bonked a LOT. Luckily you respawn.',
   },
   hat: {
