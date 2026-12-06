@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.scratchcraft.threed'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.scratchcraft.threed'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // the game page is one ~2 MB HTML file; keep it uncompressed for fast loading
+    androidResources { noCompress 'html' }
+}

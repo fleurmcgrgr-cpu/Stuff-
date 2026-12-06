@@ -1,0 +1,40 @@
+name: Build ScratchCraft 3D APK
+
+on:
+  push:
+    branches: [scratchcraft-apk]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk ScratchCraft3D.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScratchCraft3D-apk
+          path: ScratchCraft3D.apk
+      - name: Publish as a release (easy phone download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: scratchcraft-3d-build-${{ github.run_number }}
+          name: ScratchCraft 3D (build ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
+          body: Tap ScratchCraft3D.apk below to download, then open it to install.
+          files: ScratchCraft3D.apk
+          make_latest: true
