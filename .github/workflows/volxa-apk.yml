@@ -1,0 +1,114 @@
+name: Build Volxa APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['volxa/**', 'volxa-android/**', '.github/workflows/volxa-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: volxa-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Kenney Voxel Pack (CC0)
+        run: |
+          if [ -f volxa/kenney/manifest.json ]; then echo "Pack already in repo"; exit 0; fi
+          mkdir -p /tmp/kp && cd /tmp/kp
+          ok=0
+          if curl -fsSL -A "Mozilla/5.0" -o pack.zip "https://opengameart.org/sites/default/files/voxel-pack-updated.zip" && unzip -q -o pack.zip -d x; then ok=1; fi
+          if [ $ok = 0 ]; then
+            url=$(curl -fsSL -A "Mozilla/5.0" https://kenney.nl/assets/voxel-pack | grep -oE 'https://kenney\.nl/media/pages/assets/voxel-pack/[^"]+\.zip' | head -1)
+            if [ -n "$url" ] && curl -fsSL -A "Mozilla/5.0" -o pack.zip "$url" && unzip -q -o pack.zip -d x; then ok=1; fi
+          fi
+          if [ $ok = 0 ]; then echo "::warning::Could not download the Kenney pack, using painted textures"; exit 0; fi
+          tiles=$(find x -type d -iname 'tiles' | head -1); [ -z "$tiles" ] && tiles=x
+          echo "Using $tiles"
+          mkdir -p "$GITHUB_WORKSPACE/volxa/kenney"
+          find "$tiles" -iname '*.png' | while read -r f; do cp "$f" "$GITHUB_WORKSPACE/volxa/kenney/$(basename "$f" | tr 'A-Z' 'a-z')"; done
+          cd "$GITHUB_WORKSPACE/volxa/kenney"
+          ls *.png | sed 's/\.png$//' | python3 -c 'import sys,json;print(json.dumps(sorted(l.strip() for l in sys.stdin if l.strip())))' > manifest.json
+          printf 'Voxel Pack by Kenney (www.kenney.nl), CC0 1.0 public domain.\n' > LICENSE.txt
+          cat manifest.json
+
+      - name: Save the textures to the repo (so the web version gets them too)
+        run: |
+          if [ -n "$(git status --porcelain volxa/kenney)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add volxa/kenney
+            git commit -m "Volxa: add Kenney Voxel Pack tiles (CC0) [skip ci]"
+            git push || echo "::warning::Could not push textures"
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Wrap the game in an Android app (Capacitor)
+        run: |
+          set -e
+          mkdir -p /tmp/app && cd /tmp/app
+          cp -r "$GITHUB_WORKSPACE/volxa" www
+          npm init -y > /dev/null
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          cat > capacitor.config.json <<'EOF'
+          {"appId":"com.fleurmcgrgr.volxa","appName":"Volxa","webDir":"www","android":{"backgroundColor":"#0b1030"}}
+          EOF
+          npx cap add android
+          # landscape, full screen
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+          cp "$GITHUB_WORKSPACE/volxa-android/MainActivity.java" "$(find android/app/src/main/java -name MainActivity.java)"
+          # version number goes up every build so updates install over the top
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          # app icon
+          pip install --quiet pillow
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          python3 - <<'EOF'
+          from PIL import Image
+          src = Image.open('www/icon.png').convert('RGBA')
+          for d, s in {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}.items():
+              for n in ('ic_launcher.png','ic_launcher_round.png'):
+                  src.resize((s,s), Image.LANCZOS).save(f'android/app/src/main/res/mipmap-{d}/{n}')
+          EOF
+          npx cap sync android
+
+      - name: Build APK
+        run: |
+          set -e
+          mkdir -p ~/.android && cp volxa-android/debug.keystore ~/.android/debug.keystore
+          cd /tmp/app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -q
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Volxa.apk"
+          ls -la "$GITHUB_WORKSPACE/Volxa.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Volxa-apk
+          path: Volxa.apk
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: volxa-latest
+          name: Volxa (latest build)
+          make_latest: true
+          files: Volxa.apk
+          body: |
+            Download **Volxa.apk** below and open it on your Android phone (allow "install unknown apps" for your browser or file manager when asked).
+            Built automatically from commit ${{ github.sha }}.
+            Textures: Voxel Pack by Kenney (kenney.nl, CC0).
