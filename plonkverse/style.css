@@ -116,3 +116,4 @@ body.touch #joyBase,body.touch #jumpBtn{display:block}
 .seg button{background:transparent;border:0;color:var(--muted);font-weight:800;padding:6px 12px;border-radius:8px;cursor:pointer}
 .seg button.on{background:var(--panel2);color:var(--text)}
 .modal .gthumb{aspect-ratio:16/9;background:#333 center/cover}
+.item-info{margin:6px 2px 0;font-size:.8rem;color:var(--muted);font-style:italic;line-height:1.35}

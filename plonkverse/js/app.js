@@ -1,7 +1,7 @@
 // Plonkverse — main app: hub, avatar editor, play mode, studio glue, PWA.
 import * as THREE from './three.module.min.js';
 import { World, makeLights, renderThumb } from './engine.js';
-import { buildAvatar, animateAvatar, defaultAvatar, AVATAR_OPTIONS, SKIN, CLOTH, HAIR } from './avatar.js';
+import { buildAvatar, animateAvatar, defaultAvatar, AVATAR_OPTIONS, SKIN, CLOTH, HAIR, ITEM_INFO } from './avatar.js';
 import { Player, Input, followCamera } from './player.js';
 import { Studio } from './studio.js';
 import { FEATURED, level0, blankGame } from './games.js';
@@ -312,7 +312,7 @@ class App {
     const hats = AVATAR_OPTIONS.hat.concat(AVATAR_OPTIONS.secretHats.filter(h => (cfg.unlocked || []).includes(h)));
     const group = (title, key, opts, swatch) => `<div class="opt-group"><h3>${title}</h3><div class="opts">${opts.map(o => swatch
       ? `<button class="swatch ${cfg[key] === o ? 'active' : ''}" data-k="${key}" data-v="${o}" style="background:${o}"></button>`
-      : `<button class="${cfg[key] === o ? 'active' : ''}" data-k="${key}" data-v="${o}">${o === 'plonksun' ? '☀ Plonk Sun' : o === 'pord' ? '🌡 Pord' : o}</button>`).join('')}</div></div>`;
+      : `<button class="${cfg[key] === o ? 'active' : ''}" data-k="${key}" data-v="${o}" title="${esc((ITEM_INFO[key] || {})[o] || '')}">${o === 'plonksun' ? '☀ Plonk Sun' : o === 'pord' ? '🌡 Pord' : o}</button>`).join('')}</div>${!swatch && ITEM_INFO[key] && ITEM_INFO[key][cfg[key]] ? `<p class="item-info">${esc(ITEM_INFO[key][cfg[key]])}</p>` : ''}</div>`;
     el.innerHTML = `<h2>Your Plonkling</h2>
       <div class="card form" style="margin-bottom:12px"><label>Name<input id="avName" maxlength="20" value="${esc(this.settings.name)}"></label>
       <button class="btn small" id="avRandom">🎲 Randomise</button></div>
@@ -406,7 +406,7 @@ class App {
     if (this.player.grounded) this._jumpSnd = false;
     const deaths = ['Oof!', 'Plonk!', 'Ouch!', 'Splat!', 'Bonk!', 'Yeowch!'];
     for (const ev of this.player.events) {
-      if (ev.type === 'kill') { sfx('die'); toast(deaths[Math.floor(Math.random() * deaths.length)], 900); this.player.spawn(this.checkpoint); break; }
+      if (ev.type === 'kill') { sfx('die'); toast(this.avatarCfg.jacket === 'parka' && Math.random() < .5 ? 'Oh my plonk, they bonked you! 😱' : deaths[Math.floor(Math.random() * deaths.length)], 1100); this.player.spawn(this.checkpoint); break; }
       if (ev.type === 'coin') {
         sfx('coin');
         const u = ev.part.d.a && ev.part.d.a.unlock;

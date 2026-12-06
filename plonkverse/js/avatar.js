@@ -389,3 +389,76 @@ export function animateAvatar(av, dt, speed, air) {
   if (b.flames) b.flames.forEach(f => f.scale.y = (air ? 1.6 : .5) + Math.random() * .3);
   if (b.wings) b.wings.forEach((w, i) => w.rotation.y = (i ? 1 : -1) * (.5 + Math.sin(u.t * (air ? 2 : .4)) * .3));
 }
+
+// Item descriptions shown in the avatar editor
+export const ITEM_INFO = {
+  body: {
+    classic: 'The original Plonkling: round, friendly and suspiciously bouncy.',
+    blocky: 'Big square head, stubby legs, floating cube hands. Built from pure confidence and right angles.',
+    chunky: 'Extra wide. Takes up two seats on the bus and zero regrets.',
+    slim: 'Long and lanky. Great for squeezing between kill bricks.',
+    tall: 'Sees over every wall in the obby. Bonks every ceiling too.',
+    round: 'Basically a ball with legs. Rolls downhill emotionally and physically.',
+    tiny: 'Small but mighty. Mostly small.',
+  },
+  face: {
+    smile: 'The classic. Says "I\'m having a nice time" and means it.',
+    grin: 'Big toothy grin. Teeth now politely stay inside the mouth.',
+    happy: 'Eyes closed, pure joy. Probably just found a secret coin.',
+    cool: 'Sunglasses indoors. Too cool for the lobby.',
+    wink: 'Knows something you don\'t. Won\'t tell.',
+    tongue: 'Blep.',
+    shock: 'Just saw the Sky Tower from the bottom.',
+    angry: 'Fell off the last jump of the obby. Again.',
+    robot: 'BEEP BOOP. EMOTIONS.EXE NOT FOUND.',
+    sleepy: 'It\'s 3 AM and you\'re still building in Studio, aren\'t you.',
+    cat: 'Meow. Will knock your parts off the baseplate.',
+    derp: 'One eye on the game, one eye on the snacks.',
+  },
+  hair: {
+    none: 'Bald and aerodynamic. Shaves 0.01s off every speedrun.',
+    short: 'Neat, tidy, low maintenance. Mum approves.',
+    spiky: 'Gelled to the max. Legally a weapon in some games.',
+    long: 'Flows dramatically in the wind, even when there isn\'t any wind.',
+    ponytail: 'Practical. Swishes when you jump.',
+    bob: 'A sharp, sensible cut for a sharp, sensible Plonkling.',
+    afro: 'Maximum volume. Hats sit on top like a cherry.',
+    curly: 'Bouncy curls. Counts as a free bounce pad (it doesn\'t).',
+    buns: 'Two buns. Both for style, none for eating.',
+    mohawk: 'Punk rock. Plays power chords on the spawn pad.',
+  },
+  shirtStyle: {
+    plain: 'A solid colour. Classic never goes out of style.',
+    stripes: 'Horizontal stripes, like a sailor or a very fancy bee.',
+    logo: 'Proudly wearing the Plonkverse block. Merch!',
+    tie: 'Business on top. Obby underneath.',
+    hoodie: 'Front pocket for snacks, drawstrings for chewing.',
+  },
+  jacket: {
+    none: 'Just the shirt. Brave in this weather.',
+    zip: 'A sleek zip-up jacket. Looks good, goes fast.',
+    puffer: 'Puffy and quilted. Like wearing a cloud that owes you money.',
+    parka: 'Hood up, zipped all the way, only your eyes poking out. Mmmph mmmph! Fresh from a quiet little mountain town in Colorado, where wearers are known to get bonked a LOT. Luckily you respawn.',
+  },
+  hat: {
+    none: 'Let your hair (or head) breathe.',
+    cap: 'A sporty cap. Brim forwards, like a pro.',
+    tophat: 'Very fancy. Monocle sold separately.',
+    crown: 'Royalty of the obby. Shiny gem included.',
+    antenna: 'Picks up signals from other Plonklings. Mostly memes.',
+    halo: 'Floats above your head. Too good for this world.',
+    cone: 'Stolen from a roadwork site. Nobody\'s checking.',
+    headphones: 'Listening to the Plonkverse soundtrack (it\'s just beeps).',
+    beanie: 'Warm and fuzzy. Pom-pom included.',
+    horns: 'A little bit mischievous.',
+    plonksun: 'SECRET: The legendary Plonk Sun. It is the hottest third temperature.',
+    pord: 'SECRET: Measures the temperature in pords. It\'s always 3 pords.',
+  },
+  back: {
+    none: 'Nothing on your back but your dreams.',
+    backpack: 'Carries snacks, homework and 400 unpublished games.',
+    cape: 'Flaps heroically when you run. No flying though, sorry.',
+    jetpack: 'Flames get bigger when you jump. Purely for show… or is it?',
+    wings: 'Angelic wings. Flap faster when airborne.',
+  },
+};
