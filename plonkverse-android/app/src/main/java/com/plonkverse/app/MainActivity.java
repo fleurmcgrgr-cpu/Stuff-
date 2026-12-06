@@ -139,6 +139,14 @@ public class MainActivity extends Activity {
     /** Called from JavaScript as PlonkAndroid.saveFile(name, text) for "Export game". */
     class Bridge {
         @JavascriptInterface
+        public void copyText(String text) {
+            runOnUiThread(() -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Plonkverse game", text));
+            });
+        }
+
+        @JavascriptInterface
         public void saveFile(String name, String text) {
             String safe = name.replaceAll("[^A-Za-z0-9._ -]", "_");
             byte[] bytes = text.getBytes(StandardCharsets.UTF_8);

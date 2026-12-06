@@ -1,5 +1,5 @@
 // Offline cache so Plonkverse works without internet once installed.
-const CACHE = 'plonkverse-v1.0.0';
+const CACHE = 'plonkverse-v1.1.0';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/engine.js', 'js/avatar.js', 'js/player.js',
   'js/studio.js', 'js/games.js', 'js/github.js', 'js/three.module.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });

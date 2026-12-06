@@ -1,13 +1,13 @@
 // Plonkverse — main app: hub, avatar editor, play mode, studio glue, PWA.
 import * as THREE from './three.module.min.js';
 import { World, makeLights, renderThumb } from './engine.js';
-import { buildAvatar, animateAvatar, defaultAvatar, AVATAR_OPTIONS, SKIN, CLOTH } from './avatar.js';
+import { buildAvatar, animateAvatar, defaultAvatar, AVATAR_OPTIONS, SKIN, CLOTH, HAIR } from './avatar.js';
 import { Player, Input, followCamera } from './player.js';
 import { Studio } from './studio.js';
 import { FEATURED, level0, blankGame } from './games.js';
 import * as GH from './github.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const DEFAULT_REPO = 'fleurmcgrgr-cpu/Stuff-'; // change this if your repo has a different name
 const $ = id => document.getElementById(id);
 const store = {
@@ -95,6 +95,8 @@ class App {
   bindHub() {
     document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sfx('click'); this.showHub(b.dataset.tab); } });
     $('refreshCommunity').onclick = () => this.loadCommunity(true);
+    $('commSearch').oninput = () => this.showCommunity();
+    document.querySelectorAll('[data-sort]').forEach(b => b.onclick = () => { this.commSort = b.dataset.sort; document.querySelectorAll('[data-sort]').forEach(x => x.classList.toggle('on', x === b)); this.showCommunity(); });
     $('newGame').onclick = () => { const g = blankGame(this.settings.name); this.saveMyGame(g); this.studio.open(g); };
     $('importFile').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -108,7 +110,7 @@ class App {
       this.settings.token = $('setToken').value.trim();
       this.settings.shadows = $('setShadows').checked;
       this.renderer.shadowMap.enabled = this.settings.shadows;
-      store.set('settings', this.settings); toast('Settings saved'); this.loadCommunity(true);
+      store.set('settings', this.settings); toast('Settings saved'); this.community = null;
     };
     $('modal').addEventListener('click', e => { if (e.target.id === 'modal') this.closeModal(); });
     $('versionLine').textContent = 'Plonkverse v' + VERSION + ' · games are shared as GitHub Issues on ' + (this.settings.repo || '(no repo)');
@@ -120,7 +122,7 @@ class App {
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + tab));
     $('hub').classList.toggle('avatar-mode', tab === 'avatar');
-    if (tab === 'discover') { this.renderFeatured(); if (!this.communityLoaded) this.loadCommunity(); }
+    if (tab === 'discover') { this.renderFeatured(); this.loadCommunity(); }
     if (tab === 'create') this.renderMyGames();
     if (tab === 'avatar') this.renderAvatarPanel();
     if (tab === 'settings') { $('setName').value = this.settings.name; $('setRepo').value = this.settings.repo; $('setToken').value = this.settings.token; $('setShadows').checked = this.settings.shadows; }
@@ -162,31 +164,69 @@ class App {
   }
   async loadCommunity(force) {
     const el = $('community');
-    const show = (list, note) => {
-      el.innerHTML = '';
-      if (note) { const p = document.createElement('p'); p.className = 'muted small'; p.style.gridColumn = '1/-1'; p.textContent = note; el.appendChild(p); }
-      if (!list.length && !note) el.innerHTML = '<p class="muted">No community games yet — be the first to publish one from 🛠️ Create!</p>';
-      for (const it of list) {
-        const c = this.card(it.game, {
-          sub: `<span>by ${esc(it.author)}</span><span>👍 ${it.likes}</span>`,
-          actions: `<button class="btn" data-like>👍 Like</button><button class="btn" data-remix>🔁 Remix</button>`,
-          onPlay: () => this.play(it.game),
-        });
-        c.querySelector('[data-like]').onclick = () => this.like(it, c);
-        c.querySelector('[data-remix]').onclick = () => { const g = JSON.parse(JSON.stringify(it.game)); g.id = 'g' + Date.now().toString(36); g.name += ' (remix)'; g.author = this.settings.name; this.saveMyGame(g); toast('Copied to My games'); this.showHub('create'); };
-        el.appendChild(c);
-      }
-    };
-    if (!force) show(GH.cachedGames());
+    if (!force && this.community) return this.showCommunity();
+    if (!this.community) { this.community = GH.cachedGames(); this.showCommunity(); }
     try {
-      const list = await GH.listGames(this.settings.repo, this.settings.token);
-      this.communityLoaded = true; show(list);
-    } catch (e) { show(GH.cachedGames(), '⚠ ' + e.message + (navigator.onLine ? '' : ' (you\'re offline — showing saved list)')); }
+      this.community = await GH.listGames(this.settings.repo, this.settings.token);
+      this.communityError = null;
+    } catch (e) { this.communityError = '⚠ ' + e.message + (navigator.onLine ? '' : ' (you\'re offline — showing saved list)'); }
+    this.showCommunity();
   }
-  async like(it, cardEl) {
-    if (!this.settings.token) return toast('Add a GitHub token in ⚙ to like games');
-    try { await GH.likeGame(this.settings.repo, this.settings.token, it.number); it.likes++; cardEl.querySelector('.gsub span:last-child').textContent = '👍 ' + it.likes; sfx('coin'); toast('Liked!'); }
+  showCommunity() {
+    const el = $('community'); el.innerHTML = '';
+    const q = ($('commSearch').value || '').trim().toLowerCase();
+    const sort = this.commSort || 'top';
+    let list = (this.community || []).filter(it => !q || it.game.name.toLowerCase().includes(q) || it.author.toLowerCase().includes(q) || (it.game.desc || '').toLowerCase().includes(q));
+    list.sort(sort === 'new' ? (a, b) => (a.created < b.created ? 1 : -1) : (a, b) => b.likes - a.likes || (a.updated < b.updated ? 1 : -1));
+    if (this.communityError) { const p = document.createElement('p'); p.className = 'muted small'; p.style.gridColumn = '1/-1'; p.textContent = this.communityError; el.appendChild(p); }
+    if (!list.length && !this.communityError) el.innerHTML = q ? '<p class="muted">No games match that search.</p>' : '<p class="muted">No community games yet — be the first to publish one from 🛠️ Create!</p>';
+    for (const it of list) {
+      const c = this.card(it.game, { sub: `<span>by ${esc(it.author)}</span><span>👍 ${it.likes}</span>`, onPlay: () => this.gameDetails(it) });
+      el.appendChild(c);
+      this.queueThumb(c, it);
+    }
+  }
+  // community games don't ship thumbnails (keeps them small), so we render them here, one at a time
+  queueThumb(cardEl, it) {
+    const key = 'cthumb_' + it.number + '_' + it.updated;
+    const put = t => { const th = cardEl.querySelector('.gthumb'); if (t && th) { th.style.backgroundImage = `url('${t}')`; th.textContent = ''; } };
+    const cached = sessionStorage.getItem(key);
+    if (cached) return put(cached);
+    (this.thumbQueue ||= []).push(() => { try { const sc = new THREE.Scene(); makeLights(sc); const w = new World(sc); w.load(it.game); w.update(0); const t = this.thumbFor(w, sc); try { sessionStorage.setItem(key, t); } catch { } put(t); } catch { } });
+    if (!this.thumbBusy) this.drainThumbs();
+  }
+  drainThumbs() {
+    const job = this.thumbQueue.shift();
+    if (!job) { this.thumbBusy = false; return; }
+    this.thumbBusy = true; job();
+    setTimeout(() => this.drainThumbs(), 30);
+  }
+  gameDetails(it) {
+    const g = it.game, best = store.get('best_' + g.id);
+    const thumb = sessionStorage.getItem('cthumb_' + it.number + '_' + it.updated);
+    this.modal(`${safeThumb(thumb) ? `<div class="gthumb" style="border-radius:10px;background-image:url('${thumb}')"></div>` : ''}
+      <h2 style="margin:12px 0 4px">${esc(g.name)}</h2>
+      <p class="muted small" style="margin:0 0 8px">by <b>${esc(it.author)}</b> · 👍 ${it.likes} · 💬 ${it.comments} · ${g.parts.length} parts${best ? ` · your best ${best.toFixed(2)}s` : ''}</p>
+      <p>${esc(g.desc || 'No description.')}</p>
+      <div><button class="btn accent" id="gdPlay">▶ Play</button><button class="btn" id="gdLike">👍 Like</button><button class="btn" id="gdRemix">🔁 Remix</button><button class="btn ghost" id="gdGh">💬 Comments</button></div>`);
+    $('gdPlay').onclick = () => this.play(g);
+    $('gdLike').onclick = () => this.like(it);
+    $('gdGh').onclick = () => this.openExternal(it.url);
+    $('gdRemix').onclick = () => { const r = JSON.parse(JSON.stringify(g)); r.id = 'g' + Date.now().toString(36); r.name += ' (remix)'; r.author = this.settings.name; delete r.meta; this.saveMyGame(r); this.closeModal(); toast('Copied to My games — edit away!'); this.showHub('create'); };
+  }
+  async like(it) {
+    if (!this.settings.token) { toast('Opening GitHub — tap 👍 on the game to like it', 2500); return this.openExternal(it.url); }
+    try { await GH.likeGame(this.settings.repo, this.settings.token, it.number); it.likes++; sfx('coin'); toast('Liked! 👍'); this.showCommunity(); }
     catch (e) { toast(e.message, 3000); }
+  }
+  openExternal(url) {
+    if (window.PlonkAndroid) location.href = url; // the Android app sends outside links to the browser
+    else if (!window.open(url, '_blank', 'noopener')) location.href = url;
+  }
+  async copyText(text) {
+    if (window.PlonkAndroid && window.PlonkAndroid.copyText) { window.PlonkAndroid.copyText(text); return true; }
+    try { await navigator.clipboard.writeText(text); return true; } catch { }
+    try { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } catch { return false; }
   }
 
   renderMyGames() {
@@ -195,7 +235,7 @@ class App {
     if (!list.length) el.innerHTML = '<p class="muted">No games yet. Hit <b>＋ New game</b> to open Plonk Studio.</p>';
     for (const g of list) {
       const c = this.card(g, {
-        sub: `<span>${g.parts.length} parts</span><span>${g.meta && g.meta.issue ? '🌍 #' + g.meta.issue : 'local'}</span>`,
+        sub: `<span>${g.parts.length} parts</span><span>${g.meta && g.meta.issue ? '🌍 #' + g.meta.issue : g.meta && g.meta.submitted ? '🌍 sent' : 'local'}</span>`,
         actions: `<button class="btn" data-a="edit">✏️ Edit</button><button class="btn" data-a="pub">🚀</button><button class="btn" data-a="exp">⬇</button><button class="btn" data-a="del">🗑</button>`,
         onPlay: () => this.play(g),
       });
@@ -219,20 +259,48 @@ class App {
     a.download = fname; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-  async publish(g) {
+  publish(g) {
     if (!this.settings.repo) return toast('Set the games repo in ⚙ first', 2500);
-    if (!this.settings.token) {
-      this.modal(`<h2>Publish to GitHub</h2><p>To publish, add a GitHub token in ⚙ Settings (fine-grained, <b>Issues: Read and write</b> on <code>${esc(this.settings.repo)}</code>).</p><p class="muted small">No token? Use ⬇ Export and send the file to a friend — they can ⬆ Import it.</p><button class="btn" id="goSet">Open settings</button><button class="btn ghost" id="cNo">Later</button>`);
-      $('goSet').onclick = () => { this.closeModal(); if (this.mode === 'studio') { this.studio.close(); } this.showHub('settings'); };
-      $('cNo').onclick = () => this.closeModal(); return;
-    }
+    const hasToken = !!this.settings.token, updating = !!(g.meta && g.meta.issue);
+    this.modal(`<h2>🚀 Publish “${esc(g.name)}”</h2>
+      <div class="form"><label>Description <small>(shows on the game page)</small><textarea id="pbDesc" rows="3" maxlength="500" placeholder="What's the goal? Any tips?"></textarea></label></div>
+      ${hasToken
+        ? `<p class="muted small">Your GitHub token is set, so this publishes instantly${updating ? ` and <b>updates game #${g.meta.issue}</b>` : ''}.</p><button class="btn accent" id="pbGo">🚀 ${updating ? 'Update' : 'Publish'} now</button>`
+        : `<p class="muted small">This opens GitHub with your game already filled in — sign in if asked, then press the green <b>Create</b> button. That's it!</p><button class="btn accent" id="pbGo">🚀 Publish with GitHub</button>
+           <p class="muted small" style="margin-top:12px">Want one-tap publishing and updates inside the app? Add a GitHub token in <a href="#" id="pbSet" style="color:var(--accent2)">⚙ Settings</a>.</p>`}
+      <button class="btn ghost" id="pbCancel">Cancel</button>`);
+    $('pbDesc').value = g.desc || '';
+    $('pbCancel').onclick = () => this.closeModal();
+    if ($('pbSet')) $('pbSet').onclick = e => { e.preventDefault(); this.closeModal(); if (this.mode === 'studio') this.studio.close(); this.showHub('settings'); };
+    $('pbGo').onclick = async () => {
+      g.desc = $('pbDesc').value.trim(); g.author = this.settings.name; this.saveMyGame(g);
+      if (hasToken) return this.publishWithToken(g);
+      const link = await GH.newIssueLink(this.settings.repo, g);
+      g.meta = Object.assign(g.meta || {}, { submitted: Date.now() }); this.saveMyGame(g);
+      if (link.fits) {
+        this.openExternal(link.full);
+        this.modal(`<h2>Almost there! 🎉</h2><p>GitHub should be open with your game filled in. Press <b>Create</b> (or <b>Submit new issue</b>) and it's live for everyone.</p><p class="muted small">Come back and hit ↻ Refresh in Community to see it.</p><button class="btn" id="pbOk">Done</button>`);
+      } else {
+        const ok = await this.copyText(link.body);
+        this.modal(`<h2>Big game! 📋</h2><p>It's too big to fill in automatically, so ${ok ? 'the game data is <b>copied</b>' : 'copy the box below'}.</p>
+          <ol class="small"><li>Press <b>Open GitHub</b></li><li>Long-press the description box → <b>Paste</b></li><li>Press <b>Create</b></li></ol>
+          ${ok ? '' : '<textarea readonly style="width:100%;height:90px">' + esc(link.body) + '</textarea>'}
+          <button class="btn accent" id="pbOpen">Open GitHub</button><button class="btn" id="pbCopy">📋 Copy again</button><button class="btn ghost" id="pbOk">Done</button>`);
+        $('pbOpen').onclick = () => this.openExternal(link.base);
+        $('pbCopy').onclick = async () => toast((await this.copyText(link.body)) ? 'Copied!' : 'Copy failed — select the text manually');
+      }
+      $('pbOk').onclick = () => { this.closeModal(); this.community = null; };
+    };
+  }
+  async publishWithToken(g) {
     this.modal(`<h2>🚀 Publishing…</h2><p class="muted">Sending “${esc(g.name)}” to ${esc(this.settings.repo)}</p>`);
     try {
-      g.author = this.settings.name;
-      const n = await GH.publishGame(this.settings.repo, this.settings.token, g);
-      g.meta = Object.assign(g.meta || {}, { issue: n }); this.saveMyGame(g);
-      this.modal(`<h2>🎉 Published!</h2><p>“${esc(g.name)}” is live as game #${n}. Anyone with Plonkverse can play it from the Community list.</p><button class="btn" id="cNo">Nice</button>`);
-      $('cNo').onclick = () => this.closeModal(); sfx('win'); this.communityLoaded = false;
+      const r = await GH.publishGame(this.settings.repo, this.settings.token, g);
+      g.meta = Object.assign(g.meta || {}, { issue: r.number }); this.saveMyGame(g);
+      const url = `https://github.com/${this.settings.repo}/issues/${r.number}`;
+      this.modal(`<h2>🎉 ${r.updated ? 'Updated' : 'Published'}!</h2><p>“${esc(g.name)}” is live as game #${r.number}. Everyone can play it from the Community list.</p><button class="btn" id="cNo">Nice</button><button class="btn ghost" id="cGh">View on GitHub</button>`);
+      $('cNo').onclick = () => this.closeModal(); $('cGh').onclick = () => this.openExternal(url);
+      sfx('win'); this.community = null;
     } catch (e) {
       this.modal(`<h2>Publish failed</h2><p>${esc(e.message)}</p><button class="btn" id="cNo">OK</button>`); $('cNo').onclick = () => this.closeModal();
     }
@@ -249,13 +317,14 @@ class App {
       <div class="card form" style="margin-bottom:12px"><label>Name<input id="avName" maxlength="20" value="${esc(this.settings.name)}"></label>
       <button class="btn small" id="avRandom">🎲 Randomise</button></div>
       ${group('Body', 'body', AVATAR_OPTIONS.body)}${group('Face', 'face', AVATAR_OPTIONS.face)}
-      ${group('Skin', 'skin', SKIN, true)}${group('Shirt', 'shirt', CLOTH, true)}${group('Pants', 'pants', CLOTH, true)}${group('Shoes', 'shoes', CLOTH, true)}
+      ${group('Skin', 'skin', SKIN, true)}${group('Hair', 'hair', AVATAR_OPTIONS.hair)}${group('Hair colour', 'hairColor', HAIR, true)}
+      ${group('Shirt', 'shirt', CLOTH, true)}${group('Shirt style', 'shirtStyle', AVATAR_OPTIONS.shirtStyle)}${group('Pants', 'pants', CLOTH, true)}${group('Shoes', 'shoes', CLOTH, true)}
       ${group('Hat', 'hat', hats)}${group('Hat colour', 'hatColor', CLOTH, true)}${group('Back', 'back', AVATAR_OPTIONS.back)}`;
     el.onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 'avRandom') {
         const pick = a => a[Math.floor(Math.random() * a.length)];
-        Object.assign(cfg, { body: pick(AVATAR_OPTIONS.body), face: pick(AVATAR_OPTIONS.face), skin: pick(SKIN), shirt: pick(CLOTH), pants: pick(CLOTH), shoes: pick(CLOTH), hat: pick(hats), hatColor: pick(CLOTH), back: pick(AVATAR_OPTIONS.back) });
+        Object.assign(cfg, { body: pick(AVATAR_OPTIONS.body), face: pick(AVATAR_OPTIONS.face), skin: pick(SKIN), shirt: pick(CLOTH), pants: pick(CLOTH), shoes: pick(CLOTH), hat: Math.random() < .5 ? 'none' : pick(hats), hatColor: pick(CLOTH), back: pick(AVATAR_OPTIONS.back), hair: pick(AVATAR_OPTIONS.hair), hairColor: pick(HAIR), shirtStyle: pick(AVATAR_OPTIONS.shirtStyle) });
       } else if (b.dataset.k) cfg[b.dataset.k] = b.dataset.v;
       else return;
       sfx('click'); store.set('avatar', cfg); this.rebuildPreview(); this.renderAvatarPanel();

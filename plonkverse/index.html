@@ -31,6 +31,7 @@
     <h2>Featured</h2>
     <div class="grid" id="featured"></div>
     <div class="row-head"><h2>Community <small>(shared via GitHub)</small></h2><button id="refreshCommunity" class="btn small">↻ Refresh</button></div>
+    <div class="comm-bar"><input id="commSearch" placeholder="🔍 Search games or creators"><span class="seg"><button data-sort="top" class="on">🔥 Top</button><button data-sort="new">✨ New</button></span></div>
     <div class="grid" id="community"><p class="muted">Loading…</p></div>
   </section>
 
@@ -54,8 +55,8 @@
     <div class="card form">
       <label>Display name<input id="setName" maxlength="20"></label>
       <label>Community games repo <small>(owner/repo)</small><input id="setRepo" placeholder="your-name/plonkverse-games"></label>
-      <label>GitHub token <small>(needed only to publish &amp; like — stored on this device only)</small><input id="setToken" type="password" placeholder="github_pat_…"></label>
-      <p class="muted small">Make a <b>fine-grained token</b> at github.com → Settings → Developer settings → Personal access tokens, with <b>Issues: Read and write</b> on the games repo. Browsing and playing never need a token.</p>
+      <label>GitHub token <small>(optional — lets you publish, update &amp; like without leaving the app; stored on this device only)</small><input id="setToken" type="password" placeholder="github_pat_…"></label>
+      <p class="muted small">Make a <b>fine-grained token</b> at github.com → Settings → Developer settings → Personal access tokens, with <b>Issues: Read and write</b> on the games repo. Browsing and playing never need a token, and you can still publish without one — Plonkverse opens GitHub with your game filled in.</p>
       <label class="check"><input type="checkbox" id="setShadows"> Shadows (turn off on slow phones)</label>
       <button class="btn" id="saveSettings">Save</button>
     </div>

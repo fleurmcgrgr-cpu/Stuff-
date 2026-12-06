@@ -109,3 +109,10 @@ body.touch #joyBase,body.touch #jumpBtn{display:block}
   .tabs button{padding:7px 9px;font-size:.88rem}
   .logo{font-size:1.25rem}
 }
+
+.comm-bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.comm-bar input{flex:1;min-width:160px;padding:9px 12px;border-radius:10px;border:2px solid var(--panel2);background:#100e24;color:var(--text)}
+.seg{display:inline-flex;background:var(--panel);border-radius:10px;padding:3px}
+.seg button{background:transparent;border:0;color:var(--muted);font-weight:800;padding:6px 12px;border-radius:8px;cursor:pointer}
+.seg button.on{background:var(--panel2);color:var(--text)}
+.modal .gthumb{aspect-ratio:16/9;background:#333 center/cover}
