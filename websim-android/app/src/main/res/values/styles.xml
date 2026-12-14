@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SimTheme" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/sim_bg</item>
+        <item name="android:statusBarColor">@color/sim_bg</item>
+        <item name="android:navigationBarColor">@color/sim_bg</item>
+    </style>
+    <color name="sim_bg">#0E0E12</color>
+</resources>
