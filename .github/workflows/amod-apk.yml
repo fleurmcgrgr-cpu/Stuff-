@@ -1,0 +1,59 @@
+name: Build AMOD APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['amod/**', 'amod-android/**', '.github/workflows/amod-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: amod-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Copy the game into the app
+        run: |
+          mkdir -p amod-android/app/src/main/assets/www
+          cp amod/index.html amod/style.css amod/game.js amod/icon.png amod-android/app/src/main/assets/www/
+
+      - name: Build APK
+        run: |
+          set -e
+          echo "sdk.dir=$ANDROID_HOME" > amod-android/local.properties
+          mkdir -p ~/.android && cp volxa-android/debug.keystore ~/.android/debug.keystore
+          gradle -p amod-android assembleDebug --no-daemon
+          cp amod-android/app/build/outputs/apk/debug/app-debug.apk AMOD.apk
+          ls -la AMOD.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AMOD-apk
+          path: AMOD.apk
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: amod-latest
+          name: AMOD (latest build)
+          make_latest: false
+          files: AMOD.apk
+          body: |
+            Download **AMOD.apk** below and open it on your Android phone (allow "install unknown apps" for your browser or file manager when asked).
+            Built automatically from commit ${{ github.sha }}.

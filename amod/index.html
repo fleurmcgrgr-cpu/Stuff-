@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>AMOD</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game"></div>
+<div id="hurt"></div>
+<div id="cross"><i></i></div>
+
+<div id="topbar">
+  <button class="btn" id="btn-menu" title="Spawn menu (Q)">☰</button>
+  <button class="btn" id="btn-undo" title="Undo (Z)">↶</button>
+  <button class="btn" id="btn-tool" title="Next tool (1-4)">🔵</button>
+  <button class="btn" id="btn-noclip" title="Noclip (V)">🕊️</button>
+  <div id="toolname"></div>
+</div>
+<div id="hint"></div>
+<div id="count"></div>
+<div id="fps"></div>
+<div id="toast"></div>
+
+<div id="joy"><div id="knob"></div></div>
+<div id="rbtns">
+  <button class="btn big" id="btn-fire">FIRE</button>
+  <button class="btn" id="btn-alt">ALT</button>
+  <button class="btn" id="btn-jump">⤒</button>
+  <button class="btn" id="btn-thrust" style="display:none">🚀</button>
+  <div id="physbtns">
+    <button class="btn sm" id="btn-pull" title="Pull closer (F)">«</button>
+    <button class="btn sm" id="btn-push" title="Push away (G)">»</button>
+    <button class="btn sm" id="btn-rot" title="Rotate (R)">⟳</button>
+  </div>
+  <div id="flybtns" style="display:none">
+    <button class="btn sm" id="btn-up">▲</button>
+    <button class="btn sm" id="btn-down">▼</button>
+  </div>
+</div>
+
+<div id="menu">
+  <div id="panel">
+    <div id="menuhead">
+      <div id="tabs">
+        <button data-tab="props">📦 Props</button>
+        <button data-tab="fluids">💧 Fluids</button>
+        <button data-tab="tools">🔧 Tools</button>
+        <button data-tab="world">🌍 World</button>
+      </div>
+      <input id="search" placeholder="Search props…" autocomplete="off" spellcheck="false">
+      <button id="closemenu">✕</button>
+    </div>
+    <div id="grid"></div>
+  </div>
+</div>
+
+<div id="title">
+  <div class="logo">A<span>MOD</span></div>
+  <p>A physics sandbox with real fluids. Spawn props, pour water and lava, weld, float, blow things up.</p>
+  <button id="start">PLAY</button>
+  <p class="small">am_construct · by BudgetCutsModding</p>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
